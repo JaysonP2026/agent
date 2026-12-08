@@ -1,0 +1,246 @@
+@doc view=2.2 blocks=107 paras=95 tables=10 parts=22 legend=read.py --legend paraid=blocks(+195 inside cells/notes: --raw)
+@fmt &11pt=cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=11pt
+@fmt &355C=+b;color=#355C60;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=12.5pt
+@fmt &a=after=4pt;line=1.20833x;list=2.L0
+@fmt &a2=after=7pt;first=22.3pt;line=1.29167x
+@fmt &a3=after=6.5pt;before=12.5pt;+keepNext
+@fmt &2435=+b;color=#24353A;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=15.5pt
+@fmt &9pt=cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=9pt
+@fmt &a4=bg=F8FAFA
+@fmt &a5=after=0pt;line=1.04167x
+@fmt &355C2=+b;color=#355C60;cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=11pt
+@fmt &6576=color=#65767C;cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=9.5pt
+@fmt &a6=after=8.5pt;before=16pt;+keepNext
+@fmt &a7=indL=0pt;tabs=right@450pt:dot
+@fmt &a8=bg=EAF1F1
+@fmt &a9=after=2.75pt
+@fmt &a10=after=0pt
+@fmt aliases above are assigned per document and are not comparable across files (same name ≠ same meaning)
+@style ListParagraph count=29 "List Paragraph" p: r:
+@style Heading2 count=23 "Heading 2" p: r:color=#2E74B5;size=13pt
+@style Heading1 count=9 "Heading 1" p: r:color=#2E74B5;size=16pt
+@style EndnoteReference char count=2 "endnote reference" r:vert=superscript
+@style FootnoteReference char count=2 "footnote reference" r:vert=superscript
+@num 2.L0 bullet "•" restart@L0=1
+[0 #7DB1625A after=13pt;align=center;before=105pt +b;color=#24353A;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=24pt] 生产级自进化 Agent
+[1 #59327232 after=24pt;align=center +b;color=#355C60;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=17pt] 技术路线与完整分层架构
+[2 #7E1F2DDE after=50pt;align=center color=#65767C;cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=12pt] 从生产运行底座到受控自我升级的系统设计
+[3 table 1×1 cols=460pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:+b;color=#355C60;&11pt c1[&a8;mar=8.5pt/-/8.5pt/-;w=460pt]{&a10;line=1.25x}]
+  r1 | 核心命题：不是让 Agent 随意修改自己，而是让它能够持续提出改进、用独立证据证明改进，并在人类设定的风险边界内安全发布。
+[4 #63874AB0 &a10;align=center;before=45pt color=#65767C;cs="Times New Roman";eastAsia=SimSun;hAnsi="Times New Roman";latin="Times New Roman";size=10pt] 版本：V1.0　　日期：2026 年 10 月
+[5 #36740CAA] (pgbr)
+[6 #7189051E after=10pt +b;color=#24353A;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=16pt] 目录
+[7 #622A86FE after=6pt;line=1.16667x &6576] 目录页码为排版参考，在 Word 或 WPS 中更新域即可刷新。
+[8 ⟨sdt⟩]
+[8.0 empty]
+[8.1 #1E6B5BB4 &a7] 一、目标与总体技术路线(tab)3
+[8.2 #757FA2A8 &a7] 二、当前方案处于哪一层(tab)4
+[8.3 #7DC2AC3E &a7] 三、与自进化 Agent 研究思想的关联(tab)5
+[8.4 #792B9FAE &a7] 四、完整自进化 Agent 的九层架构(tab)7
+[8.5 #6ECD1332 &a7] 五、层间连接关系与核心数据对象(tab)10
+[8.6 #3C1538EE &a7] 六、自进化引擎内部还需要哪些组件(tab)12
+[8.7 #42015744 &a7] 七、自动升级与人工控制的统一治理(tab)14
+[8.8 #521B225A &a7] 八、分阶段实施路线与验收门槛(tab)16
+[8.9 #34BFA436 &a7] 九、技术壁垒、指标与常见误区(tab)18
+[8.10 #47622E94]
+ └ field TOC \\\\o \\\"1-3\\\" \\\\h \\\\z \\\\u spans blocks, cached
+[9 #335154FA] (pgbr)
+[10 #20ED1BE4 @Heading1 &a6 &2435] 一、目标与总体技术路线
+[11 #6F5A6570 &a2 &11pt] 目标不是只做一个功能强的 Agent，而是构建一个能够持续吸收外部技术进步、不断从真实任务中学习，并能安全发布新版本的 Agent 系统。核心竞争力不应绑定某一代模型或某段提示词，而应沉淀为真实任务数据、独立评测体系、可靠执行机制以及快速实验和发布能力。
+[12 table 1×1 cols=460pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:+b;color=#355C60;&11pt c1[&a8;mar=8.5pt/-/8.5pt/-;w=460pt]{&a10;line=1.25x}]
+  r1 | 自进化的最小充分闭环：真实任务数据 → 机会发现与根因归因 → 候选版本生成 → 独立评测 → 灰度发布 → 真实效果回流。
+[13 #5979E3A2 @Heading2 &a3 &355C] 1.1 一纵一横
+[14 #501EE450 &a2 &11pt] “一纵”是先把一个高价值场景做到生产级。这个场景应当高频、结果可验证、工具边界清晰、失败可拦截或可恢复，并能持续获得真实反馈。它负责产生数据，也负责证明技术优势是否转化为业务价值。
+[15 #7D88F740 &a2 &11pt] “一横”是同步沉淀可复用底座，包括模型接入与路由、工具和技能管理、状态与记忆、执行追踪、结果验证、离线评测、版本管理、灰度发布与回滚。平台能力应从真实需求中抽象，而不是先建设一个庞大但缺乏任务验证的通用框架。
+[16 #1926379A @Heading2 &a3 &355C] 1.2 两个闭环
+[17 #49B1146C @ListParagraph &a &11pt] 生产运行闭环：理解目标、规划与执行、调用模型和工具、验证结果、处理异常、转人工并记录完整轨迹。
+[18 #7F41F470 @ListParagraph &a &11pt] 受控进化闭环：从轨迹和反馈中发现问题，生成候选改进，在独立环境中验证，再按风险进行审批、灰度、监控和回滚。
+[19 #70193264 &a2 &11pt] 两个闭环共享版本、评测和发布基础设施，但必须隔离权限。运行中的 Agent 不应直接修改自己的生产配置；自进化模块也不应绕过发布系统。
+[20 #6E7E151C @Heading1 &a6 &2435] 二、当前方案处于哪一层
+[21 #57BBB53A &a2 &11pt] 前述方案主要覆盖“生产运行底座＋受控进化控制平面”的概念设计。它已经明确模型网关、工具合同、状态与记忆、结果验证、安全执行、数据追踪、独立评测、版本化、灰度与回滚等要求，但还不是完整的自进化 Agent。最大的待建部分是经验建模、自动归因、候选生成、实验选择、元学习和自治治理的工程实现。
+[22 table 6×3 cols=85pt/180pt/195pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=85pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=180pt]{&a5} c3[mar=5pt/-/5pt/-;va=center;w=195pt]{&a5}]
+  r1 | 组成 | 当前方案已覆盖 | 距离完整系统仍需补齐
+   └ r1 +header-row · c1 &a8 · c2 &a8 · c3 &a8
+  r2 | 生产运行 | 模型、工具、状态、验证、安全、人工接管的原则与职责 | 可靠执行内核、环境仿真、跨版本状态兼容、运行时策略执行
+  r3 | 经验与数据 | 提出保存轨迹、反馈、失败、成本和延迟 | 统一经验模型、结果标签、信用分配、数据治理、经验检索与去污染
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r4 | 独立评测 | 基准、回归、留出集、安全测试、多目标指标 | 评测器校准、仿真环境、统计置信、评测治理和防过拟合机制
+  r5 | 自进化引擎 | 提出自动诊断、候选生成和实验闭环 | 机会挖掘、根因定位、变更规划、代码与技能生成、实验调度、多目标选择、元学习
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r6 | 发布与治理 | 版本注册、审批、灰度、回滚、风险分级 | 自治策略引擎、变更预算、兼容性检查、审计证据和自动止损
+[23 #4DB9DEA4 @Heading2 &a3 &355C] 2.1 当前这一层的正确定位
+[24 #6BB2F4A8 &a2 &11pt] 当前内容最适合作为系统的“架构契约”和“控制平面骨架”：它规定各组件的职责、边界和连接方式，避免未来把自进化实现成一个不受控的提示词修改器。下一步不是推翻这一层，而是在其下方补齐可靠运行，在其内部补齐独立评测，在其上方补齐可执行的进化引擎和自治策略。
+[25 #460CA3EC @Heading1 &a6 &2435] 三、与自进化 Agent 研究思想的关联
+[26 #2CA748A4 after=6pt;line=1.16667x &6576] 说明：当前对话没有提供具体论文标题、正文或附件，因此本节只对自进化 Agent 研究中的共性思想进行概念映射，不把任何设计归为某篇论文的独有观点，也不进行逐节解读。
+[27 #7276558E &a2 &11pt] 许多自进化 Agent 研究可以抽象为“执行—反馈—反思或评估—经验或技能更新—再次执行”的循环。本文方案与这些思想的关系，是把研究中的认知与学习机制落到可验证、可恢复、可治理的生产工程中。关键差别在于：研究原型往往关注能力是否提升，生产系统还必须证明提升是否真实、是否可重复、是否安全以及是否值得其成本。
+[28 table 9×3 cols=92.5pt/172.5pt/195pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=92.5pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=172.5pt]{&a5} c3[mar=5pt/-/5pt/-;va=center;w=195pt]{&a5}]
+  r1 | 常见研究思想 | 在本文架构中的对应 | 生产化时需要增加的能力
+   └ r1 +header-row · c1 &a8 · c2 &a8 · c3 &a8
+  r2 | 环境交互与任务执行 | L2 执行内核通过 L1、L3 与业务环境交互，L5 记录轨迹 | 状态持久化、幂等、恢复、权限、成本和人工接管
+  r3 | 反馈、奖励或结果评价 | L5 收集反馈与结果标签，L6 形成独立评测信号 | 确定性验证、评估器校准、多目标约束、对抗测试和留出集
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r4 | 自我反思与错误分析 | L7 的机会挖掘、失败聚类、根因归因和变更建议 | 不能停留在自然语言反思，必须关联轨迹证据并转化为可测试变更
+  r5 | 经验记忆与经验复用 | L3 的记忆和知识资产，L5 的经验库 | 写入校验、去重、过期、权限、隐私、来源追踪和错误经验撤销
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r6 | 技能归纳与工具学习 | L3 的版本化技能、工具和领域验证器，L7 自动生成候选技能 | 沙箱、代码审查、接口兼容、权限边界、技能回归和签名发布
+  r7 | 策略或模型更新 | 候选版本中的路由、提示词、工作流和可选训练产物 | 离线验证、灰度、回滚、数据去污染，避免不受控在线更新
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r8 | 持续迭代与课程扩展 | L7 选择下一批问题和实验，L6 扩展任务分布与难度 | 防止只优化简单样本，保留困难任务和未知分布测试
+  r9 | 人类反馈与价值对齐 | 人类治理者、L4 生产信任层、L8 审批与自治策略 | 高风险审批、不可变约束、审计、责任边界和人工否决
+   └ c1 &a4 · c2 &a4 · c3 &a4
+[29 #3E78BBC0 @Heading2 &a3 &355C] 3.1 不能简单等同的地方
+@range [30–33] @ListParagraph &a &11pt (range facts apply to every block in the range and are not repeated on block lines; same below)
+[30 #0F5B36A8] “会反思”不等于“会进化”。如果反思没有变成版本变更、独立实验和真实结果，它只是一次额外生成。
+[31 #2CE6F132] “会改代码”不等于“会进化”。没有可靠评测和回滚，自动修改只会扩大故障面。
+[32 #7AC29064] “在线不断更新”不一定是目标。生产上更稳妥的方式通常是在线收集经验，离线生成和验证候选，受控发布新版本。
+[33 #6D5A7AB8] “评测分数上升”不等于“生产改善”。必须防止过拟合、评估器偏差、奖励投机以及成本和风险转移。
+[34 #5D1B06CE @Heading1 &a6 &2435] 四、完整自进化 Agent 的九层架构
+[35 #0CAEFE12 &a2 &11pt] 完整系统可分为 L0～L8 九层，其中 L4 生产信任和人类治理横切所有层。分层的目的不是增加部署复杂度，而是明确哪些组件负责执行、哪些负责学习、哪些负责独立验证、哪些拥有发布权力。
+[36 #5E59B894 &a10;align=center;before=5pt] (img1)
+ └ img1 17.20cmx10.32cm media/d203e27eb7eea41be20fd4d4100c112fc944b448.png
+[37 #5AFEF016 after=9pt;align=center;before=3.5pt &6576] 图 1　生产运行闭环与受控进化闭环。自进化引擎提出候选，独立评测验证，发布治理决定是否进入生产。
+[38 #44B29C76 @Heading2 &a3 &355C] 4.1 L0：基础设施与环境层
+[39 #519C108C &a2 &11pt] 提供计算、存储、队列、密钥、网络、资源配额、代码与工具沙箱、仿真环境和实验资源调度。自进化实验会放大资源消耗和安全风险，因此候选版本必须在可限额、可隔离、可销毁的环境中运行。
+[40 #74B8DB9A @Heading2 &a3 &355C] 4.2 L1：模型与上下文运行时
+[41 #66F727EC &a2 &11pt] 负责模型网关、模型路由、提示词与上下文组装、结构化输出、缓存、降级、 token 与成本预算。它让新模型能够通过统一适配层进入自有任务评测，而不是直接替换生产模型。
+[42 #5B2EF602 @Heading2 &a3 &355C] 4.3 L2：Agent 执行内核
+[43 #333820E0 &a2 &11pt] 负责目标理解、规划、策略选择、状态机、工具执行、运行时验证、检查点、异常恢复和人工接管。关键业务路径尽量由确定性状态机约束，模型只在明确的决策点发挥作用。
+[44 #66067396 @Heading2 &a3 &355C] 4.4 L3：版本化能力资产
+[45 #4B38D6CC &a2 &11pt] 管理工具、技能、知识、记忆、领域验证器和环境连接器。每个资产都应具有版本、输入输出合同、权限、测试、依赖和回滚方式。技能可以封装提示词、工作流、工具和验证器，是自进化的重要变更单元。
+[46 #73E8071E @Heading2 &a3 &355C] 4.5 L4：生产信任层（横切）
+[47 #1B91163E &a2 &11pt] 提供可靠性、安全、隐私、合规、租户隔离、成本与服务等级约束。该层不仅保护线上执行，也约束进化实验。自进化模块不得通过修改 L4 来换取更高任务成功率。
+[48 #0C64691A @Heading2 &a3 &355C] 4.6 L5：经验与可观测性层
+[49 #5F821572 &a2 &11pt] 采集全链路轨迹、模型和工具事件、用户反馈、人工修改、最终业务结果、成本与延迟，并进行脱敏、标签管理、数据集版本化和来源追踪。它既服务故障定位，也为进化提供经验。
+[50 #430BEFAA @Heading2 &a3 &355C] 4.7 L6：独立评测与保证层
+[51 #47D72B76 &a2 &11pt] 维护基准集、困难集、留出集、对抗集、回归集和仿真环境，提供确定性验证器、校准后的模型评估器、统计对比、安全门槛和多目标选择。L6 必须独立于被优化的 Agent，避免评价标准被候选版本影响。
+[52 #1C9311D6 @Heading2 &a3 &355C] 4.8 L7：自进化引擎
+[53 #47A7297A &a2 &11pt] 负责发现改进机会、分析根因、生成候选、规划实验、选择更优版本并总结可复用经验。它优化的是 L1～L3 中明确开放的配置和资产，不直接拥有生产发布权限。
+[54 #08B2A07E @Heading2 &a3 &355C] 4.9 L8：发布与自治治理层
+[55 #556E393C &a2 &11pt] 管理版本注册、依赖与兼容检查、审批、影子运行、灰度、自动止损、回滚、审计和自治等级。它把技术实验转化为生产变更，并确保每次变化都可以解释、追责和撤销。
+[56 #3EBC75F8 @Heading1 &a6 &2435] 五、层间连接关系与核心数据对象
+[57 #7D167AAC @Heading2 &a3 &355C] 5.1 运行时的数据流与控制流
+[58 #34191F02 &a2 &11pt] 用户或业务系统把目标、上下文和约束提交给 L2；L2 调用 L1 获得模型能力，通过 L3 使用工具、技能和知识；L4 在模型、工具和写操作边界执行策略；运行结果由领域验证器检查，无法安全完成时转人工。整个过程中 L5 记录事件和结果，但不阻塞关键路径的可靠执行。
+[59 #1944DF8E @Heading2 &a3 &355C] 5.2 进化时的数据流与控制流
+[60 #1CCE85E2 &a2 &11pt] L5 将经过治理的经验提供给 L7；L7 形成改进提案并生成候选版本；L6 使用独立数据和环境比较候选与基线；L8 根据风险、评测证据和自治等级决定拒绝、人工审批或灰度发布；生产新数据再回流到 L5。这样形成闭环，同时保持提案权、评价权和发布权分离。
+[61 #75D7C080 @Heading2 &a3 &355C] 5.3 五类核心连接对象
+[62 table 6×3 cols=95pt/190pt/175pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=95pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=190pt]{&a5} c3[mar=5pt/-/5pt/-;va=center;w=175pt]{&a5}]
+  r1 | 对象 | 主要内容 | 连接作用
+   └ r1 +header-row · c1 &a8 · c2 &a8 · c3 &a8
+  r2 | TaskTrace 任务轨迹 | 任务目标、上下文版本、模型与工具事件、状态变化、结果、成本、人工接管 | L1～L4 → L5¶为运行审计和进化归因提供事实基础
+   └ c3 &a9
+  r3 | Experience 经验记录 | 轨迹摘要、失败类型、结果标签、适用条件、来源、时效、权限 | L5 → L3／L7¶支持经验复用，但必须可撤销和可追溯
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r4 | ChangeProposal 改进提案 | 问题证据、根因假设、拟改资产、预期收益、风险、验证计划 | L5／人类 → L7¶把模糊反思变成可执行任务
+   └ c3 &a9
+  r5 | CandidateVersion 候选版本 | 不可变版本号、变更清单、依赖、基线、评测报告、资源需求 | L7 → L6 → L8¶保证实验可重复和发布可回滚
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r6 | ReleaseDecision 发布决策 | 审批、灰度范围、指标门槛、自治依据、监控、止损和回滚结果 | L8 → 生产运行时¶连接技术证据与实际变更权限
+   └ c3 &a9
+[63 #0121D486 @Heading2 &a3 &355C] 5.4 外部技术进步的接入关系
+[64 #25B90AF4 &a2 &11pt] 新模型通过 L1 适配，新工具和方法通过 L3 资产化，新评测方法经校准后进入 L6。所有外部进步都先作为候选进入自有任务评测，再由 L8 灰度。这样可以持续吸收外部能力，同时避免架构绑定某个供应商或追逐没有生产收益的新方法。
+[65 #4B62933A @Heading1 &a6 &2435] 六、自进化引擎内部还需要哪些组件
+[66 #51CADD2E &a2 &11pt] L7 是当前方案最需要进一步细化的部分。一个完整的自进化引擎不是单个“优化提示词”，而是由以下组件构成的实验系统。
+[67 table 10×3 cols=90pt/200pt/170pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=90pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=200pt]{&a5} c3[mar=5pt/-/5pt/-;va=center;w=170pt]{&a5}]
+  r1 | 组件 | 职责 | 关键输出或约束
+   └ r1 +header-row · c1 &a8 · c2 &a8 · c3 &a8
+  r2 | 机会挖掘器 | 发现高失败、高成本、高延迟、人工频繁接管及新任务分布 | 按业务影响和可修复性排序的问题池
+  r3 | 根因与信用分配器 | 把最终结果关联到具体规划、模型、检索、工具、状态或验证环节 | 带证据的根因假设¶无法确定时标记不确定性
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r4 | 变更规划器 | 选择提示词、路由、知识、工作流、工具、技能或训练等优化路径 | 限制变更范围，避免一次修改过多组件
+  r5 | 候选生成器 | 生成配置、提示词、代码、技能、验证器或数据构建方案 | 沙箱内生成¶遵守开放变更接口和权限白名单
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r6 | 实验规划与调度器 | 选择基线、数据集、样本量、资源预算和对照方式 | 可重复实验¶控制成本¶避免测试集泄漏
+   └ c3 &a9 ¶2:&a9
+  r7 | 多目标选择器 | 综合质量、风险、成本、延迟和鲁棒性选择候选 | 不是简单最大化一个总分¶安全违规具有一票否决权
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r8 | 经验与技能蒸馏器 | 从成功修复中提炼可复用经验、技能或评测案例 | 来源明确、可验证、可过期、可撤销
+  r9 | 元学习与优化策略库 | 记录哪类问题适合哪类优化，以及候选上线后的真实改善 | 优化“如何改进”本身，但不得修改独立安全与发布规则
+   └ c1 &a4 · c2 &a4 · c3 &a4
+  r10 | 可选训练管线 | 在数据充分且其他优化遇到瓶颈时进行微调或偏好训练 | 数据审查、去污染、独立回归、模型资产版本化
+[68 #07D444C4 @Heading2 &a3 &355C] 6.1 自进化引擎的三个独立决策
+@range [69–71] @ListParagraph &a &11pt
+[69 #717DCB94] 改什么：由问题证据和变更风险决定，而不是由模型偏好决定。
+[70 #7963BFC2] 是否更好：由 L6 的独立评测和生产对照数据决定，而不是由候选生成器自己宣布。
+[71 #493FC8A2] 能否上线：由 L8 的权限、审批、灰度和止损策略决定，而不是由离线分数单独决定。
+[72 #752F7F54 @Heading1 &a6 &2435] 七、自动升级与人工控制的统一治理
+[73 #305DB536 &a2 &11pt] 自动和人工不是两套系统，而是同一版本与发布流程中的不同权限模式。自治程度应由变更风险、可逆性、历史证据和影响范围决定。
+[74 table 6×3 cols=75pt/200pt/185pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=75pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=200pt]{&a5} c3[mar=5pt/-/5pt/-;va=center;w=185pt]{&a5}]
+  r1 | 等级 | 系统能做什么 | 人的角色与适用阶段
+   └ r1 +header-row · c1 &a8 · c2 &a8 · c3 &a8
+  r2 | L0 人工改进 | 提供轨迹、指标和诊断，人修改并发布 | 基础建设期¶建立基线和信任
+   └ c3 &a9
+  r3 | L1 自动建议 | 聚类失败、分析根因、提出建议 | 人决定改不改¶最早实现的进化能力
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r4 | L2 自动候选 | 生成配置或代码候选，完成离线实验 | 人审批灰度¶多数生产 Agent 的重点阶段
+   └ c3 &a9
+  r5 | L3 有限自动发布 | 对低风险、可逆变更自动灰度、监控和回滚 | 人制定门槛并处理例外¶适合提示词、检索参数和路由等白名单变更
+   └ c1 &a4 · c2 &a4 · c3 &a4 &a9
+  r6 | L4 扩大自治 | 在更多资产上自动实验和发布 | 只有长期证明评测可靠后采用¶安全策略、评测标准和发布门槛仍由人控制
+   └ c3 &a9
+[75 #3C7A62A8 @Heading2 &a3 &355C] 7.1 不可突破的边界
+@range [76–79] @ListParagraph &a &11pt
+[76 #0DAC2472] 候选 Agent 不得修改独立评测标准、留出集、安全策略和发布门槛。
+[77 #3F428020] 涉及生产写操作、权限扩大、外部副作用或不可逆变更时，必须提高审批等级。
+[78 #14D1228C] 自动发布必须有变更预算、影响范围限制、自动止损和可验证回滚。
+[79 #1292F3AE] 所有自动决策都要保留证据：基于什么数据、修改什么、谁批准、上线后发生什么。
+[80 #4C193B4A @Heading1 &a6 &2435] 八、分阶段实施路线与验收门槛
+[81 table 6×3 cols=77.5pt/202.5pt/180pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=77.5pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=202.5pt]{&a9;line=1.04167x} c3[mar=5pt/-/5pt/-;va=center;w=180pt]{&a9;line=1.04167x}]
+  r1 | 阶段 | 建设重点 | 进入下一阶段的验收条件
+   └ r1 +header-row · c1 &a8 · c2 &a8 &a10 · c3 &a8 &a10
+  r2 | A．可信 V0 | 一个真实任务¶任务合同¶首批约 30 个案例¶最小执行内核¶追踪、权限、人工接管 | 能够重复运行基线，知道成功率、成本、延迟和主要失败类型
+   └ c2 ¶5:&a10 · c3 &a10
+  r3 | B．生产与评测底座 | 重试、幂等、恢复、结果验证¶回归与留出集¶版本注册¶灰度和回滚 | 每次变更有对照证据¶故障可恢复¶高风险操作可拦截¶历史版本可回滚
+   └ c1 &a4 · c2 &a4 ¶4:&a10 · c3 &a4 ¶4:&a10
+  r4 | C．自动诊断与候选 | 失败聚类、根因分析、ChangeProposal、沙箱生成、自动对照实验 | 候选改善具有可重复性¶人工能够审查¶离线改善与线上方向基本一致
+   └ c2 &a10 · c3 ¶3:&a10
+  r5 | D．有限自动进化 | 白名单变更、自治策略、影子运行、自动灰度、止损和回滚 | 低风险自动发布长期稳定¶无未受控安全违规¶回归和回滚处于可接受范围
+   └ c1 &a4 · c2 &a4 &a10 · c3 &a4 ¶3:&a10
+  r6 | E．元学习与扩展 | 优化策略库、技能蒸馏、跨场景复用、可选训练、外部技术持续接入 | 能证明经验迁移和实验效率提升，而不是只增加组件数量
+   └ c2 &a10 · c3 &a10
+[82 #118B1C94 @Heading2 &a3 &355C] 8.1 最近一个迭代的具体工作
+@range [83–86] @ListParagraph &a &11pt
+[83 #3956E216] 选定一个任务，写清输入、输出、工具、完成标准、禁止行为、审批点和失败出口。
+[84 #49A62E1C] 建立首批评测案例和基线指标，保存统一 TaskTrace。
+[85 #51D18602] 实现 CandidateVersion 和最小回归流程，即使最初候选完全由人创建。
+[86 #5E6F3C04] 选择一类高影响失败，完成一次“提案—候选—评测—发布—回流”闭环。
+[87 #23A78A46 &a2 &11pt] 第一轮闭环跑通后，再自动化其中最耗时、最确定的部分。这样自进化能力是从真实改善中长出来的，而不是先建设一个庞大但无法证明收益的优化器。
+[88 #29B5011C @Heading1 &a6 &2435] 九、技术壁垒、指标与常见误区
+[89 #03AD5276 @Heading2 &a3 &355C] 9.1 最值得积累的技术壁垒
+@range [90–95] @ListParagraph &a &11pt
+[90 #1B0E7C00] 领域任务、失败、对抗和留出评测数据，以及可靠的结果标签。
+[91 #01A6BF54] 确定性的领域验证器、工具合同、异常恢复和风险控制机制。
+[92 #2B7B747E] 高质量信用分配和失败本体：知道最终结果为什么失败，应该改哪个组件。
+[93 #0A2DE40E] 版本化技能和实验资产：能够复用成功改进，并快速撤销错误经验。
+[94 #37D60F2A] 高吞吐且可信的实验体系：更快证明哪个版本真的更好。
+[95 #5525A56A] 风险驱动的自治治理：在扩大自动化范围时仍能保持安全和可逆。
+[96 #19F66B64 @Heading2 &a3 &355C] 9.2 指标体系
+[97 table 6×2 cols=95pt/365pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:&9pt c1[mar=5pt/-/5pt/-;va=center;w=95pt]{&a5} c2[mar=5pt/-/5pt/-;va=center;w=365pt]{&a9;line=1.04167x}]
+  r1 | 维度 | 核心指标
+   └ r1 +header-row · c1 &a8 · c2 &a8 &a10
+  r2 | 业务与质量 | 端到端任务成功率¶无需人工修改的接受率¶真实业务结果¶人工接管率
+   └ c2 ¶4:&a10
+  r3 | 可靠与安全 | 恢复率¶重复执行率¶高风险误操作率¶越权与泄露事件¶回滚成功率
+   └ c1 &a4 · c2 &a4 ¶5:&a10
+  r4 | 效率 | 单任务成本¶平均及高分位延迟¶工具调用次数¶实验资源成本
+   └ c2 ¶4:&a10
+  r5 | 进化能力 | 从失败发现到候选的时间¶候选接受率¶上线后真实改善率¶回归率¶单位时间有效实验数
+   └ c1 &a4 · c2 &a4 ¶5:&a10
+  r6 | 评测可信度 | 留出集表现¶评估器与真实结果的一致性¶离线到线上的改善一致性¶数据泄漏和过拟合检查
+   └ c2 ¶4:&a10
+[98 #1A561AAE @Heading2 &a3 &355C] 9.3 常见误区
+@range [99–104] @ListParagraph &a &11pt
+[99 #74B45CE8] 先自进化、后补评测：系统无法判断自己在变好还是变坏。
+[100 #54B90176] 把自主改代码当作目标：真正目标是持续产生可证明的生产改善。
+[101 #651CB9AE] 只优化单一分数：可能把问题转移到成本、延迟、安全或长尾任务。
+[102 #3C892402] 只用模型评价模型：关键结果应尽量由代码、环境状态或业务事实验证。
+[103 #1F5303F2] 把未经校验的输出直接写入长期记忆或训练集：错误会自我强化。
+[104 #25FAC62C] 过早引入复杂多 Agent：会显著增加信用分配、调试、成本和评测难度。
+[105 table 1×1 cols=460pt w=460pt borders=top:0.5pt+left:0.5pt+bottom:0.5pt+right:0.5pt+insideH:0.5pt+insideV:0.5pt cellr:+b;color=#355C60;&11pt c1[&a8;mar=8.5pt/-/8.5pt/-;w=460pt]{&a10;line=1.25x}]
+  r1 | 最终判断标准：系统能否持续发现值得改的问题，生成可验证的候选，独立证明改善，并在风险受控的前提下发布和回滚。做到这一闭环，才具备生产级自进化的基础。
+@sec [0-106] 595.3ptx841.9pt margin=55pt/55pt/55pt/55pt pgnum=decimal hdr:default=header1.xml ftr:default=footer1.xml
+@part word/footer1.xml
+  [footer1.xml:0 #238B01B8 &a10;align=center] (f1)
+   └ f1 PAGE → (no cache)
+@part word/header1.xml
+  [header1.xml:0 #55EF2FA8 &a10;align=center color=#65767C;cs=Arial;eastAsia="Microsoft YaHei";hAnsi=Arial;latin=Arial;size=8.5pt] 生产级自进化 Agent：技术路线与完整分层架构
+@skip present but not rendered (named for totality; check --raw if layout puzzles): abstractNum@restartNumberingAfterBreak, alias, fldChar@dirty, fldChar@fldCharType, lvl@ilvl, lvl@tentative, lvlOverride@ilvl, numFmt, pgMar@footer, pgMar@gutter, pgMar@header, pgSz@orient
