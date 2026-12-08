@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent.v1.media.schema.json",
+  "title": "Agent media contracts",
+  "type": "object",
+  "$defs": {
+    "MediaRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_id",
+        "content_digest",
+        "modality",
+        "mime_type"
+      ],
+      "properties": {
+        "media_id": {
+          "type": "string"
+        },
+        "content_digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "modality": {
+          "type": "string",
+          "enum": [
+            "TEXT",
+            "IMAGE",
+            "AUDIO",
+            "VIDEO",
+            "DOCUMENT",
+            "BINARY"
+          ]
+        },
+        "mime_type": {
+          "type": "string"
+        },
+        "codec": {
+          "type": "string"
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sample_rate": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "provenance_manifest_digest": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "purpose_lease": {
+          "type": "string"
+        },
+        "retention": {
+          "type": "string"
+        }
+      }
+    },
+    "MediaTimeRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame_end": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MediaJobSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_refs",
+        "pipeline_version",
+        "execution_profile",
+        "effect_profile",
+        "budget",
+        "idempotency_key",
+        "output_sink"
+      ],
+      "properties": {
+        "media_job_id": {
+          "type": "string"
+        },
+        "input_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/MediaRef"
+          }
+        },
+        "pipeline_version": {
+          "type": "string"
+        },
+        "execution_profile": {
+          "$ref": "common.schema.json#/$defs/ExecutionProfile"
+        },
+        "effect_profile": {
+          "$ref": "common.schema.json#/$defs/EffectProfile"
+        },
+        "budget": {
+          "$ref": "common.schema.json#/$defs/ResourceBudget"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "output_sink": {
+          "type": "string"
+        }
+      }
+    },
+    "MediaJobState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_job_id",
+        "attempt_id",
+        "state",
+        "outcome",
+        "reconciliation_required"
+      ],
+      "properties": {
+        "media_job_id": {
+          "type": "string"
+        },
+        "attempt_id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "RECEIVED",
+            "VALIDATING",
+            "QUEUED",
+            "RUNNING",
+            "SUCCEEDED",
+            "FAILED",
+            "UNKNOWN",
+            "CANCELLING",
+            "CANCELLED",
+            "RECONCILING",
+            "HUMAN_REQUIRED"
+          ]
+        },
+        "progress_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "derived_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MediaRef"
+          }
+        },
+        "outcome": {
+          "$ref": "common.schema.json#/$defs/ResultStatus"
+        },
+        "reconciliation_required": {
+          "type": "boolean"
+        },
+        "provider_request_id": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "common.schema.json#/$defs/StandardError"
+        }
+      }
+    },
+    "MediaLineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lineage_ref",
+        "source_refs",
+        "transform",
+        "processor_version",
+        "output_digest"
+      ],
+      "properties": {
+        "lineage_ref": {
+          "type": "string"
+        },
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/MediaRef"
+          }
+        },
+        "transform": {
+          "type": "string"
+        },
+        "processor_version": {
+          "type": "string"
+        },
+        "parameters_digest": {
+          "type": "string"
+        },
+        "output_digest": {
+          "type": "string"
+        },
+        "provenance_manifest_digest": {
+          "type": "string"
+        },
+        "c2pa_manifest_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "EvidenceLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_ref",
+        "source_index",
+        "index_version"
+      ],
+      "properties": {
+        "media_ref": {
+          "$ref": "#/$defs/MediaRef"
+        },
+        "time_range": {
+          "$ref": "#/$defs/MediaTimeRange"
+        },
+        "bbox": {
+          "type": "object"
+        },
+        "source_index": {
+          "type": "string"
+        },
+        "index_version": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/MediaRef"
+    },
+    {
+      "$ref": "#/$defs/MediaJobSpec"
+    },
+    {
+      "$ref": "#/$defs/MediaJobState"
+    },
+    {
+      "$ref": "#/$defs/MediaLineage"
+    },
+    {
+      "$ref": "#/$defs/EvidenceLocation"
+    }
+  ]
+}

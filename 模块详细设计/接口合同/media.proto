@@ -1,0 +1,120 @@
+syntax = "proto3";
+package agent.v1;
+
+import "common.proto";
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+enum Modality {
+  MODALITY_UNSPECIFIED = 0;
+  TEXT = 1;
+  IMAGE = 2;
+  AUDIO = 3;
+  VIDEO = 4;
+  DOCUMENT = 5;
+  BINARY = 6;
+}
+
+message MediaRef {
+  string media_id = 1;
+  string content_digest = 2;
+  Modality modality = 3;
+  string mime_type = 4;
+  string codec = 5;
+  int64 byte_size = 6;
+  int64 duration_ms = 7;
+  int32 width = 8;
+  int32 height = 9;
+  double frame_rate = 10;
+  int32 sample_rate = 11;
+  int32 channels = 12;
+  string provenance_manifest_digest = 13;
+  string classification = 14;
+  string purpose_lease = 15;
+  string retention = 16;
+}
+
+message MediaTimeRange {
+  int64 start_ms = 1;
+  int64 end_ms = 2;
+  int64 frame_start = 3;
+  int64 frame_end = 4;
+}
+
+message BoundingBox {
+  double x = 1;
+  double y = 2;
+  double width = 3;
+  double height = 4;
+  int64 frame_number = 5;
+}
+
+message MediaJobSpec {
+  string media_job_id = 1;
+  repeated MediaRef input_refs = 2;
+  string pipeline_version = 3;
+  ExecutionProfile execution_profile = 4;
+  EffectProfile effect_profile = 5;
+  ResourceBudget budget = 6;
+  string idempotency_key = 7;
+  string output_sink = 8;
+}
+
+message MediaJobState {
+  string media_job_id = 1;
+  string attempt_id = 2;
+  string state = 3;
+  int32 progress_percent = 4;
+  repeated MediaRef derived_refs = 5;
+  ResultStatus outcome = 6;
+  bool reconciliation_required = 7;
+  string provider_request_id = 8;
+  StandardError error = 9;
+}
+
+message StreamSpec {
+  string stream_id = 1;
+  Modality modality = 2;
+  string codec_profile = 3;
+  string clock_policy = 4;
+  string backpressure_policy = 5;
+  ResourceBudget budget = 6;
+  string resume_token = 7;
+}
+
+message StreamChunk {
+  string stream_id = 1;
+  int64 sequence = 2;
+  MediaRef chunk_ref = 3;
+  google.protobuf.Timestamp media_timestamp = 4;
+  string checksum = 5;
+}
+
+message StreamAck {
+  string stream_id = 1;
+  int64 acknowledged_sequence = 2;
+  int64 watermark = 3;
+  string backpressure_signal = 4;
+  bool final_result = 5;
+  StandardError error = 6;
+}
+
+message MediaLineage {
+  string lineage_ref = 1;
+  repeated MediaRef source_refs = 2;
+  string transform = 3;
+  string processor_version = 4;
+  string parameters_digest = 5;
+  string output_digest = 6;
+  string provenance_manifest_digest = 7;
+  string c2pa_manifest_ref = 8;
+}
+
+message EvidenceLocation {
+  MediaRef media_ref = 1;
+  MediaTimeRange time_range = 2;
+  BoundingBox bbox = 3;
+  string source_index = 4;
+  string index_version = 5;
+  double score = 6;
+}

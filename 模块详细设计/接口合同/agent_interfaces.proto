@@ -1,0 +1,122 @@
+syntax = "proto3";
+package agent.v1;
+
+import "common.proto"
+import "google/protobuf/any.proto";
+
+// IF-01: logical contract; payload uses the versioned schema named in Envelope.
+service TaskSubmissionService {
+  rpc SubmitTask(OperationRequest) returns (OperationResponse);
+}
+
+// IF-02: logical contract; payload uses the versioned schema named in Envelope.
+service TaskControlService {
+  rpc PauseTask(OperationRequest) returns (OperationResponse);
+  rpc CancelTask(OperationRequest) returns (OperationResponse);
+  rpc ResumeTask(OperationRequest) returns (OperationResponse);
+}
+
+// IF-03: logical contract; payload uses the versioned schema named in Envelope.
+service ModelInferenceService {
+  rpc Infer(OperationRequest) returns (OperationResponse);
+}
+
+// IF-04: logical contract; payload uses the versioned schema named in Envelope.
+service ContextResolveService {
+  rpc ResolveContext(OperationRequest) returns (OperationResponse);
+}
+
+// IF-05: logical contract; payload uses the versioned schema named in Envelope.
+service CapabilityInvokeService {
+  rpc InvokeCapability(OperationRequest) returns (OperationResponse);
+}
+
+// IF-06: logical contract; payload uses the versioned schema named in Envelope.
+service ToolProtocolService {
+  rpc CallTool(OperationRequest) returns (OperationResponse);
+  rpc GetToolResult(OperationRequest) returns (OperationResponse);
+}
+
+// IF-07: logical contract; payload uses the versioned schema named in Envelope.
+service ActionExecuteService {
+  rpc ExecuteAction(ActionSpec) returns (ExecutionResult);
+  rpc ReconcileAction(OperationRequest) returns (ReconciliationResult);
+}
+
+// IF-08: logical contract; payload uses the versioned schema named in Envelope.
+service PolicyDecideService {
+  rpc Decide(OperationRequest) returns (Decision);
+}
+
+// IF-09: logical contract; payload uses the versioned schema named in Envelope.
+service TelemetryEmitService {
+  rpc EmitEvents(OperationRequest) returns (OperationResponse);
+}
+
+// IF-10: logical contract; payload uses the versioned schema named in Envelope.
+service MemoryAccessService {
+  rpc ReadMemory(OperationRequest) returns (OperationResponse);
+  rpc ProposeWrite(OperationRequest) returns (OperationResponse);
+  rpc Revoke(OperationRequest) returns (OperationResponse);
+}
+
+// IF-11: logical contract; payload uses the versioned schema named in Envelope.
+service DelegationService {
+  rpc Delegate(OperationRequest) returns (OperationResponse);
+  rpc CancelDelegation(OperationRequest) returns (OperationResponse);
+}
+
+// IF-12: logical contract; payload uses the versioned schema named in Envelope.
+service HumanHandoffService {
+  rpc RequestIntervention(OperationRequest) returns (OperationResponse);
+  rpc ResolveIntervention(OperationRequest) returns (OperationResponse);
+}
+
+// IF-13: logical contract; payload uses the versioned schema named in Envelope.
+service ExperienceExportService {
+  rpc ExportExperience(OperationRequest) returns (OperationResponse);
+}
+
+// IF-14: logical contract; payload uses the versioned schema named in Envelope.
+service EvalDataReleaseService {
+  rpc ReleaseEvalData(OperationRequest) returns (OperationResponse);
+}
+
+// IF-15: logical contract; payload uses the versioned schema named in Envelope.
+service CandidateSubmitService {
+  rpc SubmitCandidate(OperationRequest) returns (OperationResponse);
+}
+
+// IF-16: logical contract; payload uses the versioned schema named in Envelope.
+service EvalEvidenceService {
+  rpc SubmitEvidence(OperationRequest) returns (OperationResponse);
+}
+
+// IF-17: logical contract; payload uses the versioned schema named in Envelope.
+service ReleaseRequestService {
+  rpc RequestRelease(OperationRequest) returns (OperationResponse);
+}
+
+// IF-18: logical contract; payload uses the versioned schema named in Envelope.
+service DeployVersionService {
+  rpc DeployVersion(OperationRequest) returns (OperationResponse);
+}
+
+// IF-19: logical contract; payload uses the versioned schema named in Envelope.
+service ExposureControlService {
+  rpc Shadow(OperationRequest) returns (OperationResponse);
+  rpc Canary(OperationRequest) returns (OperationResponse);
+  rpc Expand(OperationRequest) returns (OperationResponse);
+  rpc Stop(OperationRequest) returns (OperationResponse);
+}
+
+// IF-20: logical contract; payload uses the versioned schema named in Envelope.
+service RollbackCompensateService {
+  rpc Rollback(OperationRequest) returns (OperationResponse);
+  rpc Compensate(OperationRequest) returns (OperationResponse);
+}
+
+// IF-21: logical contract; payload uses the versioned schema named in Envelope.
+service AuditQueryService {
+  rpc QueryAudit(OperationRequest) returns (OperationResponse);
+}

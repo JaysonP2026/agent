@@ -1,0 +1,45 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, Microsoft YaHei, sans-serif","fontSize":"20px","lineColor":"#65767C","edgeLabelBackground":"#FFFFFF","primaryTextColor":"#24353A"}}}%%
+flowchart TB
+  U["用户／业务系统<br/>API · Webhook · Event · Session"]
+  B1["B1 接入 PEP<br/>认证 · 租户 · 意图 · TaskContract"]
+  R["L1＋L2＋L3 Agent 运行域<br/>模型上下文 · 执行内核 · 能力资产"]
+  B2["B2 工具 PEP<br/>能力范围 · 输入输出合同"]
+  B3["B3 执行 PEP<br/>真实动作 · 幂等 · 副作用"]
+  B4["B4 委派 PEP<br/>权限衰减 · 预算守恒 · 取消传播"]
+  T["外部工具／知识环境<br/>MCP · Tool API · Web · RAG"]
+  X["L0 执行与真实环境<br/>Sandbox · SecretBroker · SideEffectGateway"]
+  P["对等 Agent<br/>A2A DelegationContext"]
+
+  REG["L4 ContractRegistry<br/>Γ=(T,A,C,S) · 合同版本 · policy_hash"]
+  PDP["L4 PDP｜集中策略决策<br/>ALLOW · CONSTRAINTS · APPROVAL · DENY"]
+  PEP["分布式策略执行<br/>在实际调用与动作前强制 Decision"]
+  L5["L5 BoundaryEvent<br/>来源链 · 决策 · 副作用 · 因果 DAG"]
+  L7["L7 候选生成<br/>只有提案权"]
+  L6["L6 独立评测<br/>签名改善证据"]
+  L8["L8 发布治理<br/>唯一发布与暴露控制"]
+
+  U -->|"IF-01 TaskSubmission"| B1
+  B1 --> R
+  R --> B2 -->|"MCP／Tool Protocol"| T
+  R --> B3 -->|"IF-07 ActionExecute"| X
+  R <--> B4 <--> P
+  T -. "B5｜外部内容＝数据；保留来源与信任" .-> R
+  REG --> PDP --> PEP
+  B1 -. "DecisionRequest" .-> PDP
+  PEP -. "强制 B2／B3／B4" .-> B2
+  PEP -.-> B3
+  PEP -.-> B4
+  B1 & PEP & R -. "审计事件" .-> L5
+  L5 -->|"E1 ExperienceBatch"| L7
+  L7 -->|"E2 SealedCandidate"| L6
+  L6 -->|"SignedEvidence"| L8
+  L8 -->|"E3 SignedRelease"| R
+
+  classDef prod fill:#EAF1F1,stroke:#355C60,color:#24353A,stroke-width:1.2px;
+  classDef trust fill:#FBF3E8,stroke:#9A6B35,color:#24353A,stroke-width:1.2px;
+  classDef data fill:#EBF3EF,stroke:#4E7167,color:#24353A,stroke-width:1.2px;
+  classDef ext fill:#FFFFFF,stroke:#789097,color:#24353A;
+  class R,X prod;
+  class REG,PDP,PEP,B1,B2,B3,B4 trust;
+  class L5,L7,L6,L8 data;
+  class U,T,P ext;

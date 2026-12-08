@@ -1,0 +1,214 @@
+syntax = "proto3";
+package agent.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+// Shared result semantics. UNKNOWN is never a synonym for FAILURE.
+enum ResultStatus {
+  RESULT_STATUS_UNSPECIFIED = 0;
+  SUCCESS = 1;
+  FAILURE = 2;
+  UNKNOWN = 3;
+}
+
+enum DecisionType {
+  DECISION_TYPE_UNSPECIFIED = 0;
+  ALLOW = 1;
+  ALLOW_WITH_CONSTRAINTS = 2;
+  SANITIZE = 3;
+  QUARANTINE = 4;
+  REQUIRE_APPROVAL = 5;
+  DENY = 6;
+}
+
+enum ErrorClass {
+  ERROR_CLASS_UNSPECIFIED = 0;
+  VALIDATION = 1;
+  AUTH = 2;
+  RATE_LIMIT = 3;
+  TRANSIENT = 4;
+  PERMANENT = 5;
+  CONFLICT = 6;
+  UNKNOWN = 7;
+}
+
+enum ExecutionMode {
+  EXECUTION_MODE_UNSPECIFIED = 0;
+  SYNC = 1;
+  JOB = 2;
+  STREAM = 3;
+}
+
+enum EffectClass {
+  EFFECT_CLASS_UNSPECIFIED = 0;
+  READ_ONLY = 1;
+  DERIVED_ARTIFACT = 2;
+  EXTERNAL_EGRESS = 3;
+  EXTERNAL_PUBLISH = 4;
+  REAL_WORLD_ACTION = 5;
+}
+
+message ResourceBudget {
+  int64 remaining_time_ms = 1;
+  int64 remaining_tokens = 2;
+  double remaining_cost = 3;
+  int32 remaining_tools = 4;
+  int32 remaining_depth = 5;
+  int64 remaining_gpu_ms = 6;
+  int64 remaining_media_seconds = 7;
+  int64 remaining_frames = 8;
+  int64 remaining_bytes = 9;
+  int64 remaining_storage_bytes = 10;
+  int64 remaining_bandwidth_bytes = 11;
+}
+
+message ExecutionProfile {
+  ExecutionMode mode = 1;
+  bool progress_supported = 2;
+  bool cancellation_supported = 3;
+  bool reconciliation_required = 4;
+  string expected_duration_range = 5;
+}
+
+message EffectProfile {
+  EffectClass effect_class = 1;
+  string credential_class = 2;
+  string output_sink = 3;
+  string data_egress_class = 4;
+  string data_residency = 5;
+}
+
+message ContractRef {
+  string interface_id = 1;
+  string contract_id = 2;
+  string contract_version = 3;
+  string policy_hash = 4;
+}
+
+message Envelope {
+  string message_id = 1;
+  string message_type = 2;
+  string schema_version = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  string trace_id = 5;
+  string span_id = 6;
+  string parent_span_id = 7;
+  string causation_id = 8;
+  string correlation_id = 9;
+  string actor_id = 10;
+  string tenant_id = 11;
+  string delegation_chain_ref = 12;
+  string authn_context_ref = 13;
+  string task_id = 14;
+  string attempt_id = 15;
+  string agent_version = 16;
+  string environment = 17;
+  ContractRef contract = 18;
+  google.protobuf.Timestamp deadline = 19;
+  string idempotency_key = 20;
+  string retry_policy = 21;
+  string cancel_token = 22;
+  string consistency_token = 23;
+  ResourceBudget budget = 24;
+  string classification = 25;
+  string provenance_ref = 26;
+  string retention = 27;
+  string residency = 28;
+  string purpose_lease = 29;
+  google.protobuf.Any payload = 30;
+}
+
+message StandardError {
+  string code = 1;
+  ErrorClass error_class = 2;
+  bool retryable = 3;
+  int64 retry_after_ms = 4;
+  string owner = 5;
+  string evidence_ref = 6;
+  string recovery_action = 7;
+  string required_permission = 8;
+  string message = 9;
+}
+
+message Decision {
+  string decision_ref = 1;
+  DecisionType type = 2;
+  string actor_id = 3;
+  string tenant_id = 4;
+  string action_hash = 5;
+  string resource = 6;
+  string environment = 7;
+  string policy_hash = 8;
+  string contract_version = 9;
+  google.protobuf.Timestamp expires_at = 10;
+  google.protobuf.Any constraints = 11;
+  string evidence_ref = 12;
+}
+
+message ApprovalGrant {
+  string grant_ref = 1;
+  string action_hash = 2;
+  string resource = 3;
+  string tenant_id = 4;
+  string environment = 5;
+  string scope = 6;
+  string approver_id = 7;
+  int32 allowed_uses = 8;
+  google.protobuf.Timestamp expires_at = 9;
+  string evidence_ref = 10;
+}
+
+message ActionSpec {
+  string action_id = 1;
+  string action_hash = 2;
+  string effect_key = 3;
+  string action_type = 4;
+  string resource = 5;
+  google.protobuf.Any parameters = 6;
+  string environment = 7;
+  string decision_ref = 8;
+  string approval_ref = 9;
+  string compensation_spec_ref = 10;
+  google.protobuf.Timestamp deadline = 11;
+}
+
+message ExecutionResult {
+  string execution_id = 1;
+  string attempt_id = 2;
+  string effect_key = 3;
+  ResultStatus status = 4;
+  string authoritative_status = 5;
+  string receipt_ref = 6;
+  string external_request_id = 7;
+  bool automatic_retry_permitted = 8;
+  bool reconciliation_required = 9;
+  google.protobuf.Timestamp reconciliation_deadline = 10;
+  StandardError error = 11;
+}
+
+message ReconciliationResult {
+  string effect_key = 1;
+  ResultStatus status = 2;
+  string authoritative_status = 3;
+  string external_state_ref = 4;
+  google.protobuf.Timestamp reconciled_at = 5;
+  bool human_required = 6;
+  StandardError error = 7;
+}
+
+message OperationRequest {
+  Envelope envelope = 1;
+  string object_id = 2;
+  string object_revision = 3;
+  google.protobuf.Any payload = 4;
+}
+
+message OperationResponse {
+  ResultStatus status = 1;
+  string object_id = 2;
+  string object_revision = 3;
+  string operation_id = 4;
+  google.protobuf.Any payload = 5;
+  StandardError error = 6;
+}

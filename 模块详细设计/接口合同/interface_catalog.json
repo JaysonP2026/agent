@@ -1,0 +1,498 @@
+{
+  "schema_version": "1.0",
+  "architecture": "双闭环＋九层；多模态为跨层扩展",
+  "interfaces": [
+    {
+      "id": "IF-01",
+      "name": "TaskSubmission",
+      "owner": "R03A",
+      "route": "Access→L2.TaskManager",
+      "operations": "SubmitTask",
+      "request": "TaskSpec、actor、tenant、idempotency_key、deadline",
+      "response": "TaskReceipt、task_id、revision、state",
+      "mode": "同步接受＋异步事件",
+      "reliability": "同键同请求返回原任务；同键不同请求拒绝",
+      "errors": "VALIDATION_FAILED｜TENANT_FORBIDDEN｜IDEMPOTENCY_CONFLICT｜BACKPRESSURE",
+      "service": "TaskSubmissionService",
+      "rpc_operations": [
+        "SubmitTask"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-02",
+      "name": "TaskControl",
+      "owner": "R03A",
+      "route": "Access／L4→L2.TaskManager",
+      "operations": "PauseTask／CancelTask／ResumeTask",
+      "request": "task_id、revision、control、reason、deadline",
+      "response": "TaskState、accepted、effective_revision",
+      "mode": "同步控制命令",
+      "reliability": "控制命令按 task_id＋revision 串行化；取消不伪造成功",
+      "errors": "STALE_REVISION｜TASK_TERMINAL｜CONTROL_DENIED",
+      "service": "TaskControlService",
+      "rpc_operations": [
+        "PauseTask",
+        "CancelTask",
+        "ResumeTask"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-03",
+      "name": "ModelInference",
+      "owner": "R04",
+      "route": "L2→L1.ProviderAdapter",
+      "operations": "Infer",
+      "request": "InferenceRequest、snapshot_ref、route_policy、budget、deadline",
+      "response": "TypedOutput、usage、route、raw_output_ref",
+      "mode": "同步／流式",
+      "reliability": "仅只读可自动重试；预算与 deadline 跨重试累计",
+      "errors": "NO_ROUTE｜MODEL_TIMEOUT｜OUTPUT_INVALID｜BUDGET_EXHAUSTED",
+      "service": "ModelInferenceService",
+      "rpc_operations": [
+        "Infer"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-04",
+      "name": "ContextResolve",
+      "owner": "R04",
+      "route": "L2／L3→L1.ContextAssembler",
+      "operations": "ResolveContext",
+      "request": "ContextSpec、asset_constraints、agent_version、budget",
+      "response": "ContextSnapshot、snapshot_ref、provenance_ref",
+      "mode": "同步查询",
+      "reliability": "同 ContextSpec＋版本闭包可重放；缺版本不静默升级",
+      "errors": "ASSET_VERSION_CONFLICT｜CONTEXT_BUDGET_EXCEEDED｜PROVENANCE_REQUIRED",
+      "service": "ContextResolveService",
+      "rpc_operations": [
+        "ResolveContext"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-05",
+      "name": "CapabilityInvoke",
+      "owner": "R05A",
+      "route": "L2→L3.SkillRuntime／Connector",
+      "operations": "InvokeCapability",
+      "request": "CapabilityRequest、asset_ref、input、decision_ref、budget",
+      "response": "CapabilityResult、typed_output、provenance、usage",
+      "mode": "同步／异步",
+      "reliability": "协议重试与业务重试分离；副作用 UNKNOWN 先对账",
+      "errors": "ASSET_NOT_ACTIVE｜DECISION_INVALID｜CAPABILITY_TIMEOUT｜RESULT_SCHEMA_INVALID",
+      "service": "CapabilityInvokeService",
+      "rpc_operations": [
+        "InvokeCapability"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-06",
+      "name": "ToolProtocol",
+      "owner": "R05A",
+      "route": "L3.Connector→外部工具",
+      "operations": "CallTool／GetToolResult",
+      "request": "protocol_session、tool_ref、arguments、deadline、effect_key",
+      "response": "ToolResult、raw_status、receipt_ref",
+      "mode": "同步／异步",
+      "reliability": "仅在工具合同允许时协议重试；非幂等超时返回 UNKNOWN",
+      "errors": "TOOL_UNAVAILABLE｜TOOL_REJECTED｜RESULT_UNKNOWN｜PROTOCOL_VIOLATION",
+      "service": "ToolProtocolService",
+      "rpc_operations": [
+        "CallTool",
+        "GetToolResult"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-07",
+      "name": "ActionExecute",
+      "owner": "R09",
+      "route": "L2.ActionMediator→L0.SideEffectGateway",
+      "operations": "ExecuteAction／ReconcileAction",
+      "request": "ActionSpec、action_hash、decision_ref、effect_key、approval_ref",
+      "response": "ExecutionResult、COMMITTED／NOT_COMMITTED／UNKNOWN、receipt",
+      "mode": "异步命令",
+      "reliability": "同 effect_key 去重；UNKNOWN 禁止自动重放和盲目补偿",
+      "errors": "DECISION_INVALID｜ACTION_HASH_MISMATCH｜EFFECT_UNKNOWN｜RECONCILIATION_REQUIRED",
+      "service": "ActionExecuteService",
+      "rpc_operations": [
+        "ExecuteAction",
+        "ReconcileAction"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-08",
+      "name": "PolicyDecide",
+      "owner": "R06A",
+      "route": "各PEP→L4.PDP",
+      "operations": "Decide",
+      "request": "DecisionRequest、effective_attrs、action_hash、environment、policy_hash",
+      "response": "Decision、constraints、decision_ref、expires_at",
+      "mode": "同步查询",
+      "reliability": "缓存绑定动作哈希、租户、环境、TTL与策略版本",
+      "errors": "POLICY_UNAVAILABLE｜CONTRACT_DENIED｜APPROVAL_REQUIRED｜STALE_POLICY",
+      "service": "PolicyDecideService",
+      "rpc_operations": [
+        "Decide"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-09",
+      "name": "TelemetryEmit",
+      "owner": "R07",
+      "route": "各层→L5.TelemetryCollector",
+      "operations": "EmitEvents",
+      "request": "event_id、parents、trace、schema_version、classification、payload_ref",
+      "response": "IngestReceipt、accepted_count、buffer_state",
+      "mode": "异步事件",
+      "reliability": "event_id＋consumer 去重；安全事件优先持久化",
+      "errors": "EVENT_SCHEMA_INVALID｜BUFFER_FULL｜CLASSIFICATION_REQUIRED",
+      "service": "TelemetryEmitService",
+      "rpc_operations": [
+        "EmitEvents"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-10",
+      "name": "MemoryAccess",
+      "owner": "R05B",
+      "route": "L2→L3.MemoryManager",
+      "operations": "ReadMemory／ProposeWrite／Revoke",
+      "request": "MemoryQuery／WriteProposal／Revocation、tenant、purpose、source",
+      "response": "MemoryResult／QuarantineReceipt／RevocationReport",
+      "mode": "同步命令＋异步传播",
+      "reliability": "撤销传播到缓存、索引和经验；读取固定快照版本",
+      "errors": "MEMORY_QUARANTINED｜TENANT_FORBIDDEN｜REVOCATION_INCOMPLETE",
+      "service": "MemoryAccessService",
+      "rpc_operations": [
+        "ReadMemory",
+        "ProposeWrite",
+        "Revoke"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-11",
+      "name": "Delegation",
+      "owner": "R03B",
+      "route": "L2↔Peer Agent",
+      "operations": "Delegate／CancelDelegation",
+      "request": "DelegationContext、path、depth、TTL、grants、budget、approval",
+      "response": "ChildTaskRef／PeerResult、usage、effects",
+      "mode": "异步命令＋事件",
+      "reliability": "grants 只能衰减；预算预留与结算守恒",
+      "errors": "DELEGATION_DEPTH_EXCEEDED｜BUDGET_EXHAUSTED｜GRANT_ESCALATION｜DELEGATION_EXPIRED",
+      "service": "DelegationService",
+      "rpc_operations": [
+        "Delegate",
+        "CancelDelegation"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-12",
+      "name": "HumanHandoff",
+      "owner": "R03A",
+      "route": "L2→Approval／人工台",
+      "operations": "RequestIntervention／ResolveIntervention",
+      "request": "InterventionRequest、action_hash、scope、expires_at、evidence_refs",
+      "response": "ApprovalGrant／Deny／Expired、operator、reason",
+      "mode": "异步任务",
+      "reliability": "Grant 绑定动作、资源、租户、环境和 TTL；变化即失效",
+      "errors": "APPROVAL_EXPIRED｜ACTION_HASH_MISMATCH｜APPROVER_FORBIDDEN",
+      "service": "HumanHandoffService",
+      "rpc_operations": [
+        "RequestIntervention",
+        "ResolveIntervention"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-13",
+      "name": "ExperienceExport",
+      "owner": "R07",
+      "route": "L5.ExperienceFactory→L7",
+      "operations": "ExportExperience",
+      "request": "ExperienceBatch、lineage、purpose_lease、revocation_handle",
+      "response": "ExportReceipt、dataset_snapshot_ref",
+      "mode": "异步数据产品",
+      "reliability": "批次与用途租约绑定；撤销后停止新实验",
+      "errors": "PURPOSE_DENIED｜DATASET_REVOKED｜SECRET_DETECTED｜HOLDOUT_LEAKAGE",
+      "service": "ExperienceExportService",
+      "rpc_operations": [
+        "ExportExperience"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-14",
+      "name": "EvalDataRelease",
+      "owner": "R07",
+      "route": "L5→L6.BenchmarkRegistry",
+      "operations": "ReleaseEvalData",
+      "request": "GovernedDataset、independent_grant、labels、distribution",
+      "response": "EvalDataReceipt、benchmark_snapshot_ref",
+      "mode": "异步数据产品",
+      "reliability": "独立授权；优化数据不得转入真实留出集",
+      "errors": "EVAL_GRANT_INVALID｜DATASET_CONTAMINATED｜LINEAGE_INCOMPLETE",
+      "service": "EvalDataReleaseService",
+      "rpc_operations": [
+        "ReleaseEvalData"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-15",
+      "name": "CandidateSubmit",
+      "owner": "R08",
+      "route": "L7→L6.EvalIsolation",
+      "operations": "SubmitCandidate",
+      "request": "SealedCandidate、digest、dependency_manifest、EvalPlan、resource_limits",
+      "response": "EvalReceipt、eval_id、environment_constraints",
+      "mode": "异步命令",
+      "reliability": "封印后修改产生新 ID；签名只证明完整与来源",
+      "errors": "CANDIDATE_SIGNATURE_INVALID｜DIGEST_MISMATCH｜EVAL_RESOURCE_DENIED",
+      "service": "CandidateSubmitService",
+      "rpc_operations": [
+        "SubmitCandidate"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-16",
+      "name": "EvalEvidence",
+      "owner": "R08",
+      "route": "L6.EvidenceSigner→L8",
+      "operations": "SubmitEvidence",
+      "request": "EvaluationReport、candidate_digest、environment、thresholds、coverage",
+      "response": "SignedEvidence、evidence_hash、limitations",
+      "mode": "异步签名对象",
+      "reliability": "L8只验签和判定，不改写分数；任何变更使证据失效",
+      "errors": "EVIDENCE_INCOMPLETE｜ENVIRONMENT_MISMATCH｜EVIDENCE_EXPIRED",
+      "service": "EvalEvidenceService",
+      "rpc_operations": [
+        "SubmitEvidence"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-17",
+      "name": "ReleaseRequest",
+      "owner": "R09",
+      "route": "L7／人类→L8.VersionRegistry",
+      "operations": "RequestRelease",
+      "request": "CandidateRef、SignedEvidenceRef、ChangeProposal、risk_class",
+      "response": "ReleaseReceipt、release_id、state",
+      "mode": "同步接受＋异步审批",
+      "reliability": "只接受不可变引用；自评不能替代独立证据",
+      "errors": "CANDIDATE_NOT_EVALUATED｜RELEASE_POLICY_DENIED｜DUPLICATE_RELEASE",
+      "service": "ReleaseRequestService",
+      "rpc_operations": [
+        "RequestRelease"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-18",
+      "name": "DeployVersion",
+      "owner": "R09",
+      "route": "L8→L1／L2／L3",
+      "operations": "DeployVersion",
+      "request": "SignedRelease、DeploymentSet、dependency_closure、activation_token",
+      "response": "DeploymentReceipt、component_states、active_versions",
+      "mode": "异步控制",
+      "reliability": "按一致依赖闭包激活；部分失败停止扩张并回退",
+      "errors": "DEPENDENCY_MISMATCH｜ACTIVATION_CONFLICT｜PARTIAL_DEPLOYMENT",
+      "service": "DeployVersionService",
+      "rpc_operations": [
+        "DeployVersion"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-19",
+      "name": "ExposureControl",
+      "owner": "R09",
+      "route": "L8→L0／L2",
+      "operations": "Shadow／Canary／Expand／Stop",
+      "request": "release_id、exposure_plan、tenant_scope、action_limits、stop_conditions",
+      "response": "ExposureState、effective_at、controller_revision",
+      "mode": "同步控制",
+      "reliability": "只有L8改变暴露；Stop优先于普通命令",
+      "errors": "EXPOSURE_CONFLICT｜RELEASE_NOT_READY｜STOP_CONDITION_ACTIVE",
+      "service": "ExposureControlService",
+      "rpc_operations": [
+        "Shadow",
+        "Canary",
+        "Expand",
+        "Stop"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-20",
+      "name": "RollbackCompensate",
+      "owner": "R09",
+      "route": "L8→相关层",
+      "operations": "Rollback／Compensate",
+      "request": "RollbackPlan、target_release、inflight_policy、state_migration、compensations",
+      "response": "RollbackReport、completed_items、pending_items、human_required",
+      "mode": "异步控制",
+      "reliability": "先止损；部分失败不得标记完成",
+      "errors": "ROLLBACK_INCOMPATIBLE｜COMPENSATION_UNKNOWN｜ROLLBACK_INCOMPLETE",
+      "service": "RollbackCompensateService",
+      "rpc_operations": [
+        "Rollback",
+        "Compensate"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-21",
+      "name": "AuditQuery",
+      "owner": "R07",
+      "route": "治理方→L5／L8",
+      "operations": "QueryAudit",
+      "request": "AuditQuery、tenant、purpose、time_range、evidence_refs、projection_version",
+      "response": "AuditResult、source_refs、freshness、gaps",
+      "mode": "同步只读查询",
+      "reliability": "投影可重建；审计视图不得反写原始事实",
+      "errors": "AUDIT_PURPOSE_DENIED｜SOURCE_GAP｜PROJECTION_STALE",
+      "service": "AuditQueryService",
+      "rpc_operations": [
+        "QueryAudit"
+      ],
+      "schema": "agent_interfaces.proto"
+    },
+    {
+      "id": "IF-22",
+      "name": "MediaIngest",
+      "owner": "R07／R09",
+      "route": "Access→MediaAssetManager",
+      "operations": "IngestMedia／CompleteUpload",
+      "request": "MediaDescriptor、content_digest、tenant、classification、consent",
+      "response": "MediaRef、upload_session、scan_state",
+      "mode": "异步命令",
+      "reliability": "分片按upload_session去重；扫描前QUARANTINED",
+      "service": "MediaIngestService",
+      "rpc_operations": [
+        "IngestMedia",
+        "CompleteUpload"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-23",
+      "name": "MediaAccessGrant",
+      "owner": "R06B",
+      "route": "消费者→MediaAccessBroker",
+      "operations": "GrantMediaAccess",
+      "request": "media_ref、purpose、action_hash、range、deadline",
+      "response": "ScopedMediaGrant、expires_at、allowed_transforms",
+      "mode": "同步命令",
+      "reliability": "授权绑定摘要、范围、用途和TTL；不暴露永久URI",
+      "service": "MediaAccessGrantService",
+      "rpc_operations": [
+        "GrantMediaAccess"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-24",
+      "name": "MediaProcess",
+      "owner": "R05A／R09",
+      "route": "L2→MediaJobOrchestrator",
+      "operations": "SubmitMediaJob／GetMediaJob／CancelMediaJob",
+      "request": "MediaJobSpec、input_refs、pipeline_version、budget、effect_profile",
+      "response": "MediaJobState、derived_refs、progress、usage",
+      "mode": "异步命令＋事件",
+      "reliability": "外部作业UNKNOWN先对账；缓存键包含媒体与流水线版本",
+      "service": "MediaProcessService",
+      "rpc_operations": [
+        "SubmitMediaJob",
+        "GetMediaJob",
+        "CancelMediaJob"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-25",
+      "name": "MediaStream",
+      "owner": "R03B／R09",
+      "route": "Access↔StreamSessionManager",
+      "operations": "OpenStream／PushChunk／CloseStream／CancelStream",
+      "request": "StreamSpec、codec、clock、budget、backpressure_policy",
+      "response": "stream_id、ack、watermark、partial_final_state",
+      "mode": "流式控制",
+      "reliability": "序号去重、背压、重连不重复提交副作用",
+      "service": "MediaStreamService",
+      "rpc_operations": [
+        "OpenStream",
+        "PushChunk",
+        "CloseStream",
+        "CancelStream"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-26",
+      "name": "MediaLineageEmit",
+      "owner": "R07",
+      "route": "媒体模块→L5.LineageRegistry",
+      "operations": "EmitMediaLineage",
+      "request": "source_refs、transform、processor_version、output_digest、provenance_manifest",
+      "response": "LineageRef、manifest_digest",
+      "mode": "异步事件",
+      "reliability": "派生物继承权限与删除；原始事实追加不可改写",
+      "service": "MediaLineageEmitService",
+      "rpc_operations": [
+        "EmitMediaLineage"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-27",
+      "name": "MultimodalRetrieve",
+      "owner": "R05B",
+      "route": "L1／L2→MultimodalRetrieval",
+      "operations": "Retrieve",
+      "request": "query、modality_hint、asset_scope、snapshot_version、top_k",
+      "response": "EvidenceBundle、media_refs、time_ranges、bboxes、scores",
+      "mode": "同步只读查询",
+      "reliability": "证据定位与索引版本强制；跨租户缓存禁止",
+      "service": "MultimodalRetrieveService",
+      "rpc_operations": [
+        "Retrieve"
+      ],
+      "schema": "media_interfaces.proto"
+    },
+    {
+      "id": "IF-28",
+      "name": "MediaEvaluate",
+      "owner": "R08",
+      "route": "L6→MediaEvaluator",
+      "operations": "EvaluateMedia",
+      "request": "candidate_digest、benchmark_ref、modality_slices、evidence_requirements",
+      "response": "MediaMetricEvidence、coverage、limitations",
+      "mode": "异步实验",
+      "reliability": "内容、时序、跨模态与路由指标分账；隐藏集独立",
+      "service": "MediaEvaluateService",
+      "rpc_operations": [
+        "EvaluateMedia"
+      ],
+      "schema": "media_interfaces.proto"
+    }
+  ],
+  "invariants": {
+    "unknown": "副作用UNKNOWN未对账前禁止自动重试与盲目补偿",
+    "separation": "L7提案、L6独立评价、L8发布",
+    "media": "模态、执行方式、副作用与数据流向分别建模"
+  }
+}

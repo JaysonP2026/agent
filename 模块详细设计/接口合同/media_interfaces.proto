@@ -1,0 +1,47 @@
+syntax = "proto3";
+package agent.v1;
+
+import "common.proto"
+import "google/protobuf/any.proto";
+import "media.proto";
+
+// IF-22: logical contract; payload uses the versioned schema named in Envelope.
+service MediaIngestService {
+  rpc IngestMedia(OperationRequest) returns (OperationResponse);
+  rpc CompleteUpload(OperationRequest) returns (OperationResponse);
+}
+
+// IF-23: logical contract; payload uses the versioned schema named in Envelope.
+service MediaAccessGrantService {
+  rpc GrantMediaAccess(OperationRequest) returns (OperationResponse);
+}
+
+// IF-24: logical contract; payload uses the versioned schema named in Envelope.
+service MediaProcessService {
+  rpc SubmitMediaJob(OperationRequest) returns (OperationResponse);
+  rpc GetMediaJob(OperationRequest) returns (OperationResponse);
+  rpc CancelMediaJob(OperationRequest) returns (OperationResponse);
+}
+
+// IF-25: logical contract; payload uses the versioned schema named in Envelope.
+service MediaStreamService {
+  rpc OpenStream(OperationRequest) returns (OperationResponse);
+  rpc PushChunk(OperationRequest) returns (OperationResponse);
+  rpc CloseStream(OperationRequest) returns (OperationResponse);
+  rpc CancelStream(OperationRequest) returns (OperationResponse);
+}
+
+// IF-26: logical contract; payload uses the versioned schema named in Envelope.
+service MediaLineageEmitService {
+  rpc EmitMediaLineage(OperationRequest) returns (OperationResponse);
+}
+
+// IF-27: logical contract; payload uses the versioned schema named in Envelope.
+service MultimodalRetrieveService {
+  rpc Retrieve(OperationRequest) returns (OperationResponse);
+}
+
+// IF-28: logical contract; payload uses the versioned schema named in Envelope.
+service MediaEvaluateService {
+  rpc EvaluateMedia(OperationRequest) returns (OperationResponse);
+}
