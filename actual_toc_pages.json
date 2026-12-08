@@ -1,0 +1,578 @@
+{
+  "shared": {
+    "一、合同范围与全局不变量": [
+      3
+    ],
+    "二、统一交互与Envelope": [
+      4
+    ],
+    "三、Decision与动作绑定": [
+      5
+    ],
+    "四、结果、错误与恢复语义": [
+      6
+    ],
+    "五、核心数据对象与所有权": [
+      7
+    ],
+    "六、IF-01～IF-21接口详细定义": [
+      7
+    ],
+    "IF-01 TaskSubmission": [
+      7
+    ],
+    "IF-02 TaskControl": [
+      8
+    ],
+    "IF-03 ModelInference": [
+      8
+    ],
+    "IF-04 ContextResolve": [
+      9
+    ],
+    "IF-05 CapabilityInvoke": [
+      9
+    ],
+    "IF-06 ToolProtocol": [
+      10
+    ],
+    "IF-07 ActionExecute": [
+      10
+    ],
+    "IF-08 PolicyDecide": [
+      11
+    ],
+    "IF-09 TelemetryEmit": [
+      11
+    ],
+    "IF-10 MemoryAccess": [
+      12
+    ],
+    "IF-11 Delegation": [
+      12
+    ],
+    "IF-12 HumanHandoff": [
+      12
+    ],
+    "IF-13 ExperienceExport": [
+      13
+    ],
+    "IF-14 EvalDataRelease": [
+      13
+    ],
+    "IF-15 CandidateSubmit": [
+      14
+    ],
+    "IF-16 EvalEvidence": [
+      14
+    ],
+    "IF-17 ReleaseRequest": [
+      15
+    ],
+    "IF-18 DeployVersion": [
+      15
+    ],
+    "IF-19 ExposureControl": [
+      16
+    ],
+    "IF-20 RollbackCompensate": [
+      16
+    ],
+    "IF-21 AuditQuery": [
+      16
+    ],
+    "七、版本、兼容与合同测试": [
+      17
+    ],
+    "八、机器可读合同与生成规则": [
+      17
+    ],
+    "九、合同验收清单": [
+      18
+    ]
+  },
+  "L0": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M0.1 RuntimeScheduler": [
+      7
+    ],
+    "M0.2 SandboxExecutor": [
+      8
+    ],
+    "M0.3 StateStore": [
+      10
+    ],
+    "M0.4 SecretBroker": [
+      11
+    ],
+    "M0.5 EnvironmentVirtualizer": [
+      13
+    ],
+    "M0.6 ResourceMeter": [
+      14
+    ],
+    "M0.7 SideEffectGateway": [
+      16
+    ],
+    "四、状态机与故障语义": [
+      18
+    ],
+    "五、部署、配置与运行设计": [
+      18
+    ],
+    "六、测试与验收矩阵": [
+      19
+    ],
+    "附录 A：跨文档一致性要求": [
+      20
+    ]
+  },
+  "L1": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M1.1 ProviderAdapter": [
+      6
+    ],
+    "M1.2 ModelRouter": [
+      7
+    ],
+    "M1.3 ContextAssembler": [
+      9
+    ],
+    "M1.4 ProvenanceTracker": [
+      10
+    ],
+    "M1.5 OutputDecoder": [
+      12
+    ],
+    "M1.6 InferenceBudget": [
+      13
+    ],
+    "M1.7 CacheFallback": [
+      15
+    ],
+    "四、状态机与故障语义": [
+      16
+    ],
+    "五、部署、配置与运行设计": [
+      17
+    ],
+    "六、测试与验收矩阵": [
+      17
+    ],
+    "附录 A：跨文档一致性要求": [
+      18
+    ]
+  },
+  "L2": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      9
+    ],
+    "M2.1 TaskManager": [
+      10
+    ],
+    "M2.2 IntentContractor": [
+      11
+    ],
+    "M2.3 Planner": [
+      13
+    ],
+    "M2.4 StateMachine": [
+      14
+    ],
+    "M2.5 CapabilityOrchestrator": [
+      16
+    ],
+    "M2.6 ActionMediator": [
+      17
+    ],
+    "M2.7 DelegationManager": [
+      19
+    ],
+    "M2.8 RecoveryManager": [
+      20
+    ],
+    "M2.9 OutcomeVerifier": [
+      22
+    ],
+    "四、状态机与故障语义": [
+      23
+    ],
+    "五、部署、配置与运行设计": [
+      24
+    ],
+    "六、测试与验收矩阵": [
+      25
+    ],
+    "附录 A：跨文档一致性要求": [
+      25
+    ]
+  },
+  "L3": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M3.1 AssetRegistry": [
+      7
+    ],
+    "M3.2 MCPConnector": [
+      8
+    ],
+    "M3.3 SkillRuntime": [
+      10
+    ],
+    "M3.4 KnowledgeService": [
+      11
+    ],
+    "M3.5 MemoryManager": [
+      13
+    ],
+    "M3.6 DomainValidator": [
+      14
+    ],
+    "M3.7 DependencyResolver": [
+      16
+    ],
+    "四、状态机与故障语义": [
+      17
+    ],
+    "五、部署、配置与运行设计": [
+      18
+    ],
+    "六、测试与验收矩阵": [
+      18
+    ],
+    "附录 A：跨文档一致性要求": [
+      19
+    ]
+  },
+  "L4": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      5
+    ],
+    "M4.1 ContractRegistry": [
+      5
+    ],
+    "M4.2 PDP": [
+      7
+    ],
+    "M4.3 PEPSet": [
+      8
+    ],
+    "M4.4 IdentityTenant": [
+      10
+    ],
+    "M4.5 DataGovernance": [
+      11
+    ],
+    "M4.6 ResourceGuard": [
+      13
+    ],
+    "M4.7 ApprovalService": [
+      14
+    ],
+    "M4.8 RiskSignalAdapter": [
+      16
+    ],
+    "四、状态机与故障语义": [
+      17
+    ],
+    "五、部署、配置与运行设计": [
+      18
+    ],
+    "六、测试与验收矩阵": [
+      19
+    ],
+    "附录 A：跨文档一致性要求": [
+      19
+    ]
+  },
+  "L5": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M5.1 TelemetryCollector": [
+      6
+    ],
+    "M5.2 TraceAssembler": [
+      8
+    ],
+    "M5.3 BoundaryEventStore": [
+      9
+    ],
+    "M5.4 OutcomeLabeler": [
+      11
+    ],
+    "M5.5 PrivacyMinimizer": [
+      12
+    ],
+    "M5.6 ExperienceFactory": [
+      14
+    ],
+    "M5.7 LineageRegistry": [
+      15
+    ],
+    "M5.8 AuditView": [
+      17
+    ],
+    "四、状态机与故障语义": [
+      18
+    ],
+    "五、部署、配置与运行设计": [
+      19
+    ],
+    "六、测试与验收矩阵": [
+      19
+    ],
+    "附录 A：跨文档一致性要求": [
+      20
+    ]
+  },
+  "L6": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M6.1 BenchmarkRegistry": [
+      6
+    ],
+    "M6.2 EvalIsolation": [
+      7
+    ],
+    "M6.3 EnvironmentOrchestrator": [
+      9
+    ],
+    "M6.4 DeterministicEvaluator": [
+      10
+    ],
+    "M6.5 ModelEvalCalibrator": [
+      12
+    ],
+    "M6.6 AdversarialLab": [
+      13
+    ],
+    "M6.7 ChaosLab": [
+      15
+    ],
+    "M6.8 StatisticalComparator": [
+      16
+    ],
+    "M6.9 EvidenceSigner": [
+      18
+    ],
+    "四、状态机与故障语义": [
+      19
+    ],
+    "五、部署、配置与运行设计": [
+      20
+    ],
+    "六、测试与验收矩阵": [
+      21
+    ],
+    "附录 A：跨文档一致性要求": [
+      21
+    ]
+  },
+  "L7": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      6
+    ],
+    "M7.1 OpportunityMiner": [
+      6
+    ],
+    "M7.2 RootCauseAnalyzer": [
+      8
+    ],
+    "M7.3 ChangePlanner": [
+      9
+    ],
+    "M7.4 CandidateGenerator": [
+      11
+    ],
+    "M7.5 CandidateSealer": [
+      12
+    ],
+    "M7.6 ExperimentScheduler": [
+      14
+    ],
+    "M7.7 MultiObjectiveSelector": [
+      15
+    ],
+    "M7.8 ExperienceDistiller": [
+      17
+    ],
+    "M7.9 MetaStrategyStore": [
+      18
+    ],
+    "四、状态机与故障语义": [
+      20
+    ],
+    "五、部署、配置与运行设计": [
+      20
+    ],
+    "六、测试与验收矩阵": [
+      21
+    ],
+    "附录 A：跨文档一致性要求": [
+      22
+    ]
+  },
+  "L8": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      8
+    ],
+    "M8.1 VersionRegistry": [
+      8
+    ],
+    "M8.2 CompatibilityChecker": [
+      9
+    ],
+    "M8.3 ReleasePolicyEngine": [
+      11
+    ],
+    "M8.4 ApprovalWorkflow": [
+      12
+    ],
+    "M8.5 ExposureController": [
+      14
+    ],
+    "M8.6 ReleaseMonitor": [
+      15
+    ],
+    "M8.7 RollbackManager": [
+      17,
+      23
+    ],
+    "M8.8 AutonomyManager": [
+      18
+    ],
+    "M8.9 ReleaseAudit": [
+      20
+    ],
+    "四、状态机与故障语义": [
+      21
+    ],
+    "五、部署、配置与运行设计": [
+      22
+    ],
+    "六、测试与验收矩阵": [
+      23
+    ],
+    "附录 A：跨文档一致性要求": [
+      23
+    ]
+  },
+  "MM": {
+    "一、架构设计": [
+      3
+    ],
+    "二、对外接口设计": [
+      4
+    ],
+    "三、模块详细设计": [
+      7
+    ],
+    "MM.1 MediaAssetManager": [
+      8
+    ],
+    "MM.2 MediaAccessBroker": [
+      9
+    ],
+    "MM.3 MediaScanSandbox": [
+      11
+    ],
+    "MM.4 MediaJobOrchestrator": [
+      12,
+      26
+    ],
+    "MM.5 MediaProcessorRegistry": [
+      14
+    ],
+    "MM.6 ModalityRouter": [
+      15
+    ],
+    "MM.7 StreamSessionManager": [
+      17
+    ],
+    "MM.8 MediaLineageManager": [
+      18
+    ],
+    "MM.9 MultimodalRetrieval": [
+      20
+    ],
+    "MM.10 MediaEvaluator": [
+      22
+    ],
+    "MM.11 MediaOutputGateway": [
+      23
+    ],
+    "四、状态机与故障语义": [
+      25
+    ],
+    "五、部署、配置与运行设计": [
+      26
+    ],
+    "六、测试与验收矩阵": [
+      26
+    ],
+    "附录 A：跨文档一致性要求": [
+      27
+    ]
+  }
+}

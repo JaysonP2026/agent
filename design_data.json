@@ -1,0 +1,4997 @@
+{
+  "layers": [
+    {
+      "id": "L0",
+      "title": "基础设施与环境层",
+      "mission": "提供可隔离、可计量、可销毁的计算、媒体与执行环境，以及持久化、队列、凭证代理和仿真机制。L0只执行已授权指令，不解释用户目标，不决定业务安全，也不拥有生产发布权。",
+      "owns": "计算与网络命名空间、沙箱实例、环境快照、资源计量、执行回执和基础设施持久化。任务语义属于L2，策略语义属于L4，实验判定属于L6，真实暴露属于L8。",
+      "deployment": "Rust优先实现SandboxSupervisor、SideEffectGateway、执行PEP适配与资源计量；Python可用于控制面调度和环境编排。所有真实凭证只在执行边界短时注入，沙箱失效默认拒绝而非降级到宿主执行。",
+      "modules": [
+        {
+          "id": "M0.1",
+          "name": "RuntimeScheduler",
+          "mission": "按WorkloadSpec分配计算、队列、存储和网络命名空间，隔离生产、影子、回放与评测工作负载。",
+          "owns": "RuntimeHandle、放置记录、容量视图；不拥有任务内容。",
+          "inputs": "WorkloadSpec、EnvironmentSpec、ResourceLease",
+          "outputs": "RuntimeHandle、CapacityEvent、ScheduleError",
+          "apis": [
+            {
+              "name": "ScheduleWorkload",
+              "request": "workload_id、environment、image_digest、resource_request、network_profile、deadline",
+              "response": "runtime_handle、placement、namespace、expires_at",
+              "mode": "异步命令",
+              "effect": "受控资源分配",
+              "errors": "CAPACITY_EXHAUSTED｜ENVIRONMENT_DENIED"
+            },
+            {
+              "name": "ReleaseWorkload",
+              "request": "runtime_handle、revision、reason",
+              "response": "release_receipt、resources_reclaimed",
+              "mode": "同步控制",
+              "effect": "资源释放",
+              "errors": "STALE_RUNTIME｜RELEASE_INCOMPLETE"
+            }
+          ],
+          "deps": "L8暴露授权、L6实验计划、L4环境合同",
+          "prohibited": "不得根据任务文本自行提升环境或网络等级；不得复用未清理的跨租户命名空间。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M0.2",
+          "name": "SandboxExecutor",
+          "mission": "在文件、网络、进程、凭证和系统调用受限的环境中执行代码、解码器或动作适配器。",
+          "owns": "SandboxInstance、执行命名空间、资源计数与执行日志引用。",
+          "inputs": "ActionSpec、SandboxProfile、DecisionRef、WorkloadRef",
+          "outputs": "ExecutionResult、ViolationEvent、UsageFact",
+          "apis": [
+            {
+              "name": "CreateSandbox",
+              "request": "sandbox_profile、image_digest、environment、tenant、resource_limits",
+              "response": "sandbox_id、attestation、mount_manifest",
+              "mode": "同步命令",
+              "effect": "创建隔离环境",
+              "errors": "PROFILE_DENIED｜IMAGE_SIGNATURE_INVALID"
+            },
+            {
+              "name": "ExecuteInSandbox",
+              "request": "sandbox_id、action_hash、decision_ref、input_ref、deadline",
+              "response": "execution_id、status、output_ref、usage",
+              "mode": "异步命令",
+              "effect": "受限执行",
+              "errors": "DECISION_INVALID｜SANDBOX_VIOLATION｜RESULT_UNKNOWN"
+            },
+            {
+              "name": "DestroySandbox",
+              "request": "sandbox_id、revision、preserve_evidence",
+              "response": "destroy_receipt、residual_items",
+              "mode": "同步控制",
+              "effect": "环境销毁",
+              "errors": "DESTROY_INCOMPLETE"
+            }
+          ],
+          "deps": "M0.1、M0.4、M0.6、L4执行PEP",
+          "prohibited": "不得把Rust等同于完整沙箱；不得绕过命名空间、seccomp、网络隔离或microVM等实际隔离机制；不得把密钥写入 stdout 或Trace。",
+          "key": true,
+          "components": [
+            [
+              "ContractGate",
+              "校验镜像摘要、动作哈希、Decision、环境、租户和deadline，任何不匹配在创建进程前拒绝。"
+            ],
+            [
+              "IsolationSupervisor",
+              "配置挂载、命名空间、系统调用、进程数、网络与设备权限；高危解码使用独立配置。"
+            ],
+            [
+              "ExecutionReaper",
+              "传播取消和deadline，终止进程树，回收临时卷并保留必要证据。"
+            ],
+            [
+              "EvidenceEmitter",
+              "输出资源用量、违规、退出状态和输出摘要，不记录秘密正文。"
+            ]
+          ],
+          "states": [
+            "SANDBOX_CREATED→READY→RUNNING→SUCCEEDED／FAILED／VIOLATED→DESTROYING→DESTROYED；任何隔离配置失败不得进入RUNNING。"
+          ],
+          "failures": [
+            [
+              "策略服务超时",
+              "创建或执行前Decision不可验证",
+              "失败关闭并释放环境",
+              "不得使用上次其他动作的Decision"
+            ],
+            [
+              "解码进程超限",
+              "CPU、内存、进程或输出字节越界",
+              "终止进程树并标记VIOLATED",
+              "不得在宿主重试同一文件"
+            ],
+            [
+              "执行结果丢失",
+              "进程退出但回执缺失",
+              "保留execution_id并进入UNKNOWN对账",
+              "不得重新执行非幂等动作"
+            ]
+          ],
+          "tests": [
+            "恶意图片和畸形视频只能在隔离worker打开。",
+            "无生产网络路径的沙箱无法连接生产地址。",
+            "取消后进程树和临时卷均在时限内回收。",
+            "输出回执包含镜像、配置、动作和资源用量摘要。"
+          ]
+        },
+        {
+          "id": "M0.3",
+          "name": "StateStore",
+          "mission": "为任务状态、检查点、幂等记录、事件和发布记录提供事务、比较并交换及一致性原语。",
+          "owns": "存储事务、一致性令牌和持久化记录；业务Schema由各所有者定义。",
+          "inputs": "StateCommand、expected_revision、idempotency_record",
+          "outputs": "StateReceipt、stored_revision、consistency_token",
+          "apis": [
+            {
+              "name": "CompareAndSwap",
+              "request": "aggregate_id、expected_revision、new_state_ref、writer、command_id",
+              "response": "stored_revision、consistency_token、committed",
+              "mode": "同步命令",
+              "effect": "原子状态写入",
+              "errors": "REVISION_CONFLICT｜WRITER_FORBIDDEN"
+            },
+            {
+              "name": "ReadSnapshot",
+              "request": "aggregate_id、revision_or_token、consistency",
+              "response": "snapshot_ref、revision、schema_version",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "SNAPSHOT_NOT_FOUND｜SCHEMA_INCOMPATIBLE"
+            }
+          ],
+          "deps": "L2／L5／L8业务所有者",
+          "prohibited": "不得直接解释或修改Task、Candidate、Release业务状态；不得用缓存覆盖权威记录。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M0.4",
+          "name": "SecretBroker",
+          "mission": "依据已验证工作负载身份和动作合同签发短期、最小范围凭证，在执行边界注入并回收。",
+          "owns": "凭证租约、签发审计和撤销状态；不长期暴露秘密明文。",
+          "inputs": "CredentialRequest、DecisionRef、WorkloadAttestation",
+          "outputs": "ScopedCredentialHandle、LeaseReceipt、RevocationEvent",
+          "apis": [
+            {
+              "name": "IssueCredential",
+              "request": "principal、tenant、action_hash、resource、environment、ttl、decision_ref",
+              "response": "credential_lease、delivery_handle、expires_at",
+              "mode": "同步命令",
+              "effect": "短期凭证签发",
+              "errors": "SCOPE_DENIED｜ATTESTATION_INVALID｜DECISION_EXPIRED"
+            },
+            {
+              "name": "RevokeCredential",
+              "request": "credential_lease、reason、revision",
+              "response": "revocation_receipt、effective_at",
+              "mode": "同步控制",
+              "effect": "凭证撤销",
+              "errors": "LEASE_NOT_FOUND｜REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "L4 PDP、M0.2、外部身份提供者",
+          "prohibited": "不得向通用Python规划或L7进程发放高影响生产凭证；PEP不兼任凭证签发中心；不得把凭证写入日志、经验或训练数据。",
+          "key": true,
+          "components": [
+            [
+              "WorkloadAuthenticator",
+              "验证工作负载身份、租户和环境，不接受payload自报身份。"
+            ],
+            [
+              "ScopeBinder",
+              "把租约绑定到action_hash、resource、environment和短TTL。"
+            ],
+            [
+              "DeliveryAdapter",
+              "仅在执行进程边界注入，优先使用内存句柄或代理，不落盘。"
+            ],
+            [
+              "RevocationLedger",
+              "记录签发、使用、过期和撤销，支持按候选或暴露范围紧急撤销。"
+            ]
+          ],
+          "states": [
+            "LEASE_REQUESTED→ISSUED→INJECTED→EXPIRED／REVOKED；任何范围变化必须签发新租约。"
+          ],
+          "failures": [
+            [
+              "动作哈希变化",
+              "执行参数与签发请求不同",
+              "拒绝注入并撤销相关租约",
+              "不得复用旧凭证"
+            ],
+            [
+              "代理不可用",
+              "无法验证签发状态",
+              "高影响动作失败关闭",
+              "不得回退为共享长期密钥"
+            ]
+          ],
+          "tests": [
+            "凭证只在目标执行worker可见。",
+            "跨环境、跨资源、跨动作使用均被拒绝。",
+            "撤销后新动作失败，已有连接按合同终止。",
+            "Trace只有租约ID和范围摘要，没有秘密。"
+          ]
+        },
+        {
+          "id": "M0.5",
+          "name": "EnvironmentVirtualizer",
+          "mission": "提供录制回放、服务虚拟化、高保真影子、在线影子机制及环境快照，并声明保真度和限制。",
+          "owns": "EnvironmentHandle、虚拟服务版本、录制快照和环境事实。",
+          "inputs": "EnvironmentSpec、DatasetSnapshot、DependencyClosure",
+          "outputs": "EnvironmentHandle、FidelityReport、EnvironmentEvent",
+          "apis": [
+            {
+              "name": "CreateEnvironment",
+              "request": "environment_class、snapshot_ref、virtual_services、dependency_closure、resource_limits",
+              "response": "environment_handle、fidelity_report、expires_at",
+              "mode": "异步命令",
+              "effect": "隔离环境创建",
+              "errors": "SNAPSHOT_INCOMPATIBLE｜FIDELITY_INSUFFICIENT"
+            },
+            {
+              "name": "SealEnvironment",
+              "request": "environment_handle、revision、evidence_refs",
+              "response": "environment_manifest、digest、limitations",
+              "mode": "同步命令",
+              "effect": "环境证据封印",
+              "errors": "ENVIRONMENT_DIRTY｜EVIDENCE_INCOMPLETE"
+            }
+          ],
+          "deps": "M0.1、L6 EnvironmentOrchestrator、L8 ExposureController",
+          "prohibited": "不得把高保真声明为生产等价；不得让回放或影子环境持有未隔离生产写权限。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M0.6",
+          "name": "ResourceMeter",
+          "mission": "计量CPU、内存、GPU、Token、媒体时长、存储、带宽、费用、时间和工具配额，提供预留与结算事实。",
+          "owns": "UsageEvent、计量序列和结算事实；预算规则由任务与L4所有。",
+          "inputs": "UsageEvent、BudgetLease、MeterRuleVersion",
+          "outputs": "UsageFact、Settlement、MeterGap",
+          "apis": [
+            {
+              "name": "ReserveUsage",
+              "request": "budget_lease、resource_dimensions、estimated_amount、execution_id",
+              "response": "reservation_id、accepted_amount、expires_at",
+              "mode": "同步命令",
+              "effect": "资源预留",
+              "errors": "BUDGET_EXHAUSTED｜METER_RULE_INVALID"
+            },
+            {
+              "name": "SettleUsage",
+              "request": "reservation_id、actual_usage、usage_evidence、revision",
+              "response": "settlement、remaining_budget、meter_gaps",
+              "mode": "同步命令",
+              "effect": "资源结算",
+              "errors": "DUPLICATE_SETTLEMENT｜USAGE_GAP"
+            }
+          ],
+          "deps": "M0.1、L1 InferenceBudget、L2账本、L4 ResourceGuard",
+          "prohibited": "不得因计量缺失把使用置零；不得由候选修改计量规则；不得让多层重试重置预算。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M0.7",
+          "name": "SideEffectGateway",
+          "mission": "对真实写操作提供动作验证、事务适配、去重、结果对账和补偿适配，是高影响动作的最后执行通道。",
+          "owns": "EffectRecord、外部回执、对账状态和补偿回执；不拥有业务任务状态。",
+          "inputs": "ActionSpec、DecisionRef、ApprovalRef、EffectKey",
+          "outputs": "EffectReceipt、ReconciliationResult、CompensationResult",
+          "apis": [
+            {
+              "name": "ExecuteAction",
+              "request": "action_spec、action_hash、decision_ref、approval_ref、effect_key、deadline",
+              "response": "execution_id、COMMITTED／NOT_COMMITTED／UNKNOWN、receipt_ref",
+              "mode": "异步命令",
+              "effect": "真实副作用",
+              "errors": "DECISION_INVALID｜IDEMPOTENCY_CONFLICT｜EFFECT_UNKNOWN"
+            },
+            {
+              "name": "ReconcileAction",
+              "request": "effect_key、execution_id、upstream_receipt、deadline",
+              "response": "authoritative_status、external_state_ref、reconciled_at",
+              "mode": "同步／异步只读查询",
+              "effect": "结果对账",
+              "errors": "RECONCILIATION_PENDING｜UPSTREAM_STATUS_UNAVAILABLE"
+            },
+            {
+              "name": "CompensateAction",
+              "request": "original_effect_key、compensation_spec、new_decision_ref、new_effect_key",
+              "response": "compensation_id、status、receipt_ref",
+              "mode": "异步命令",
+              "effect": "受控补偿",
+              "errors": "COMPENSATION_DENIED｜COMPENSATION_UNKNOWN"
+            }
+          ],
+          "deps": "L2 ActionMediator／RecoveryManager、L4 PDP／Approval、M0.4",
+          "prohibited": "没有有效Decision不得执行；UNKNOWN不得自动重试或盲目补偿；同键不同动作哈希必须拒绝。",
+          "key": true,
+          "components": [
+            [
+              "AdmissionValidator",
+              "验证Decision、审批、环境、租户、action_hash和effect_key，检查请求与原始键一致。"
+            ],
+            [
+              "EffectLedger",
+              "以effect_key保存请求摘要、执行尝试、外部回执和终态；执行与账本写入采用可恢复协议。"
+            ],
+            [
+              "ConnectorAdapter",
+              "把外部API语义映射为COMMITTED、NOT_COMMITTED或UNKNOWN，不用普通异常吞掉不确定状态。"
+            ],
+            [
+              "ReconciliationWorker",
+              "使用只读查询、外部业务键和人工证据确定权威状态。"
+            ],
+            [
+              "CompensationAdapter",
+              "把补偿作为新动作重新决策、审批、执行与对账。"
+            ]
+          ],
+          "states": [
+            "EffectRecord：RECEIVED→AUTHORIZED→DISPATCHED→COMMITTED／NOT_COMMITTED／UNKNOWN；UNKNOWN→RECONCILING→COMMITTED／NOT_COMMITTED／HUMAN_REQUIRED。"
+          ],
+          "failures": [
+            [
+              "提交前连接失败",
+              "确定请求未离开网关",
+              "返回NOT_COMMITTED，可按合同重试",
+              "不得与提交后超时混同"
+            ],
+            [
+              "提交后超时",
+              "外部结果不确定",
+              "返回UNKNOWN并冻结同键重放",
+              "不得直接FAILED后重试"
+            ],
+            [
+              "对账长期无结果",
+              "超过reconciliation_deadline",
+              "停止自动恢复并转人工",
+              "不得盲目补偿"
+            ]
+          ],
+          "tests": [
+            "进程在执行前后崩溃均不会产生无记录动作。",
+            "重复请求返回同一逻辑EffectRecord。",
+            "超时故障注入不会导致重复订单或双写。",
+            "补偿同样经过PDP、PEP和UNKNOWN对账。"
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "name": "高影响动作执行与对账",
+          "steps": [
+            "L2提交ActionSpec，网关计算并核对action_hash。",
+            "执行PEP验证Decision和Approval，SecretBroker签发短租约。",
+            "EffectLedger原子登记effect_key后调用外部适配器。",
+            "外部回执映射为COMMITTED、NOT_COMMITTED或UNKNOWN。",
+            "UNKNOWN由ReconciliationWorker查询权威事实，L2根据结果验证、补偿或转人工。"
+          ]
+        },
+        {
+          "name": "隔离媒体worker执行",
+          "steps": [
+            "Scheduler选择声明的镜像和资源profile。",
+            "ContractGate验证媒体摘要、用途和输出范围。",
+            "SandboxSupervisor创建无生产网络的解码环境。",
+            "ResourceMeter记录实际用量，输出仅写指定派生存储。",
+            "Reaper清理临时卷并提交执行证据。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "SandboxInstance",
+          "path": "CREATED→READY→RUNNING→SUCCEEDED／FAILED／VIOLATED→DESTROYING→DESTROYED",
+          "rule": "隔离失败不能进入RUNNING；销毁失败保持隔离并告警。"
+        },
+        {
+          "object": "EffectRecord",
+          "path": "RECEIVED→AUTHORIZED→DISPATCHED→COMMITTED／NOT_COMMITTED／UNKNOWN→RECONCILING→终态／HUMAN_REQUIRED",
+          "rule": "UNKNOWN不是普通失败；同键禁止自动重放。"
+        }
+      ],
+      "acceptance": [
+        "旁路扫描证明真实副作用只有SideEffectGateway入口。",
+        "PDP、凭证代理或沙箱配置不可用时高影响动作失败关闭。",
+        "执行器崩溃恢复后EffectLedger与外部回执可对账。",
+        "密钥、媒体正文和敏感参数不出现在Trace。",
+        "资源计量覆盖重试、取消和UNKNOWN对账成本。",
+        "环境销毁、缓存清理与临时卷回收有自动测试。"
+      ]
+    },
+    {
+      "id": "L2",
+      "title": "Agent执行内核",
+      "mission": "把用户目标转化为受状态机约束的任务执行，协调模型、能力、人工、委派和恢复，是Task生命周期的唯一所有者。L2可以提出动作，但不能批准自己的高风险动作，也不能修改生产资产或发布版本。",
+      "owns": "Task、Attempt、Plan、TaskContract、状态机、检查点、委派链、恢复决策和结果验证状态。模型路由属于L1，能力资产属于L3，策略决定属于L4，真实执行属于L0。",
+      "deployment": "Python负责状态机、规划和恢复控制面，所有状态、检查点、幂等记录与事件持久化。TaskManager是Task唯一写入者；模型与工具只能通过命令或事件请求迁移。高影响生产凭证不得进入通用Python进程。",
+      "modules": [
+        {
+          "id": "M2.1",
+          "name": "TaskManager",
+          "mission": "验证TaskSpec，创建任务与attempt，以乐观并发和持久事件维护Task状态及合法迁移。",
+          "owns": "TaskAggregate、TaskRevision、Attempt、状态迁移事件和检查点引用。",
+          "inputs": "TaskCommand、TaskEvent、TaskContract",
+          "outputs": "TaskState、TransitionReceipt、TaskEvent",
+          "apis": [
+            {
+              "name": "SubmitTask",
+              "request": "task_spec、actor、tenant、idempotency_key、deadline、agent_version",
+              "response": "task_id、revision、state、receipt",
+              "mode": "同步命令",
+              "effect": "任务创建",
+              "errors": "VALIDATION_FAILED｜IDEMPOTENCY_CONFLICT"
+            },
+            {
+              "name": "ApplyTransition",
+              "request": "task_id、expected_revision、event、command_id、actor",
+              "response": "new_revision、state、applied",
+              "mode": "同步命令",
+              "effect": "状态迁移",
+              "errors": "STALE_REVISION｜ILLEGAL_TRANSITION"
+            },
+            {
+              "name": "GetTask",
+              "request": "task_id、consistency_token、projection",
+              "response": "task_state、revision、pending_operations",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "TASK_NOT_FOUND｜PROJECTION_STALE"
+            }
+          ],
+          "deps": "M0.3、M2.4、M2.8、L5",
+          "prohibited": "任何模块不得绕过TaskManager直接写Task；工具回调不得直接推进状态；进程内存不是权威状态。",
+          "key": true,
+          "components": [
+            [
+              "SubmissionValidator",
+              "验证身份、租户、Schema、幂等和初始TaskContract完整性。"
+            ],
+            [
+              "AggregateWriter",
+              "按expected_revision串行写Task事件和快照，拒绝重复command_id。"
+            ],
+            [
+              "CheckpointProjector",
+              "生成可恢复快照与待对账操作清单，不省略UNKNOWN。"
+            ],
+            [
+              "RecoveryRebuilder",
+              "崩溃后重放事件、固定AgentVersion并恢复合法决策点。"
+            ]
+          ],
+          "states": [
+            "RECEIVED→VALIDATING→PLANNED→RUNNING→WAITING_EXTERNAL／WAITING_APPROVAL→VERIFYING→SUCCEEDED；异常进入RECOVERING、COMPENSATING、CANCELLING或HUMAN_REQUIRED。"
+          ],
+          "failures": [
+            [
+              "重复提交",
+              "相同idempotency_key",
+              "同请求返回原Task；不同请求拒绝",
+              "不得创建第二个逻辑任务"
+            ],
+            [
+              "乱序完成事件",
+              "revision或causation过期",
+              "记录但不迁移，不执行副作用",
+              "不得按到达时间覆盖新状态"
+            ],
+            [
+              "写入后进程崩溃",
+              "快照与事件可用",
+              "重建Task并恢复待对账项",
+              "不得重放已派发非幂等动作"
+            ]
+          ],
+          "tests": [
+            "所有非法状态迁移均被拒绝并留证。",
+            "重复、乱序、崩溃恢复测试通过。",
+            "Task事件包含AgentVersion、合同版本和因果ID。",
+            "取消优先停止新动作并保留在途状态。"
+          ]
+        },
+        {
+          "id": "M2.2",
+          "name": "IntentContractor",
+          "mission": "把目标、输入、完成标准、禁止行为、审批点和失败出口固化为可验证TaskContract。",
+          "owns": "TaskContract草案和澄清记录；不拥有执行状态。",
+          "inputs": "TaskSpec、UserContext、RiskPolicy",
+          "outputs": "TaskContract、ClarificationRequest、ValidationIssue",
+          "apis": [
+            {
+              "name": "BuildContract",
+              "request": "task_spec、user_context、risk_class、domain_template",
+              "response": "task_contract、assumptions、clarifications",
+              "mode": "同步计算",
+              "effect": "合同生成",
+              "errors": "GOAL_AMBIGUOUS｜RISK_CONTRACT_REQUIRED"
+            },
+            {
+              "name": "ValidateContract",
+              "request": "task_contract、completion_verifiers、approval_policy",
+              "response": "validation_report、missing_items",
+              "mode": "同步只读验证",
+              "effect": "只读",
+              "errors": "COMPLETION_UNVERIFIABLE｜FORBIDDEN_ACTION_UNBOUND"
+            }
+          ],
+          "deps": "R01场景合同、M2.1、L4风险规则",
+          "prohibited": "不得用模型猜测扩大授权；高风险模糊目标必须澄清或拒绝。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M2.3",
+          "name": "Planner",
+          "mission": "在开放决策点生成计划、候选动作、假设与所需能力，不直接产生副作用。",
+          "owns": "PlanRevision、ActionProposal和规划假设；不拥有ActionDecision。",
+          "inputs": "TaskState、ContextSnapshot、CapabilityView",
+          "outputs": "Plan、ActionProposal、PlanningEvent",
+          "apis": [
+            {
+              "name": "CreatePlan",
+              "request": "task_contract、snapshot_ref、allowed_capabilities、open_decision_points",
+              "response": "plan_revision、steps、assumptions、required_grants",
+              "mode": "同步计算",
+              "effect": "计划生成",
+              "errors": "PLAN_CONSTRAINT_VIOLATION｜CAPABILITY_UNAVAILABLE"
+            },
+            {
+              "name": "ProposeAction",
+              "request": "plan_revision、step_id、resource_candidate、parameters",
+              "response": "action_proposal、risk_hints、compensation_hint",
+              "mode": "同步计算",
+              "effect": "动作提案",
+              "errors": "ACTION_OUTSIDE_PLAN｜RESOURCE_UNRESOLVED"
+            }
+          ],
+          "deps": "M2.1、M2.4、M2.5、L1",
+          "prohibited": "不得直接调用SideEffectGateway；不得把计划审批当作实际动作审批；不得跳过强制验证节点。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M2.4",
+          "name": "StateMachine",
+          "mission": "以声明式规则约束正常、等待、重试、验证、审批、恢复、取消和人工节点。",
+          "owns": "StateMachineVersion、TransitionRule和决策点定义。",
+          "inputs": "TaskEvent、TaskState、RuleVersion",
+          "outputs": "TransitionDecision、RequiredGuard、Violation",
+          "apis": [
+            {
+              "name": "EvaluateTransition",
+              "request": "task_state、event_type、effective_attrs、rule_version",
+              "response": "allowed、target_state、required_guards",
+              "mode": "同步只读计算",
+              "effect": "规则评估",
+              "errors": "ILLEGAL_TRANSITION｜GUARD_UNSATISFIED"
+            },
+            {
+              "name": "ValidateRuleSet",
+              "request": "state_machine_manifest、terminal_states、required_guards",
+              "response": "validation_report、unreachable_states",
+              "mode": "同步只读验证",
+              "effect": "只读",
+              "errors": "UNREACHABLE_STATE｜MISSING_RECOVERY_EDGE"
+            }
+          ],
+          "deps": "M2.1、M2.8、L6状态覆盖测试",
+          "prohibited": "模型不能新增状态边或关闭guard；规则变更按版本发布，不改变在执行任务的语义。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M2.5",
+          "name": "CapabilityOrchestrator",
+          "mission": "解析L3能力、发起版本固定调用、处理结果并区分协议重试和业务恢复。",
+          "owns": "CapabilityAttempt、结果类型和调用预算记录。",
+          "inputs": "CapabilityRequest、ResolvedAssetRef、DecisionRef",
+          "outputs": "CapabilityResult、CapabilityFailure、UsageFact",
+          "apis": [
+            {
+              "name": "InvokeCapability",
+              "request": "capability_ref、input、expected_schema、decision_ref、budget、idempotency_key",
+              "response": "capability_result、typed_output、provenance、usage",
+              "mode": "同步／异步命令",
+              "effect": "按能力合同",
+              "errors": "ASSET_NOT_ACTIVE｜RESULT_SCHEMA_INVALID｜RESULT_UNKNOWN"
+            },
+            {
+              "name": "CancelCapability",
+              "request": "capability_attempt、reason、deadline",
+              "response": "cancel_state、inflight_effect",
+              "mode": "同步控制",
+              "effect": "能力取消",
+              "errors": "CAPABILITY_TERMINAL｜CANCEL_UNKNOWN"
+            }
+          ],
+          "deps": "M2.3、M2.8、L3、L4 PEP",
+          "prohibited": "不得自动选择更高权限替代资产；不得在L2和Connector双层无条件重试。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M2.6",
+          "name": "ActionMediator",
+          "mission": "把ActionProposal固化为实际ActionSpec，绑定资源、动作哈希、预算、审批、幂等和补偿引用。",
+          "owns": "MediatedAction、action_hash、effect_key和Decision绑定；不拥有外部执行结果。",
+          "inputs": "ActionProposal、ResourceContext、PolicyDecision",
+          "outputs": "ActionSpec、MediatedAction、ApprovalRequest",
+          "apis": [
+            {
+              "name": "MediateAction",
+              "request": "action_proposal、resolved_resource、parameters、environment、deadline",
+              "response": "action_spec、action_hash、effect_key、required_approval",
+              "mode": "同步命令",
+              "effect": "动作固定",
+              "errors": "RESOURCE_UNRESOLVED｜ACTION_CONTRACT_INVALID"
+            },
+            {
+              "name": "BindDecision",
+              "request": "action_hash、decision_ref、approval_ref、policy_hash",
+              "response": "mediated_action、execution_constraints、expires_at",
+              "mode": "同步命令",
+              "effect": "决策绑定",
+              "errors": "ACTION_HASH_MISMATCH｜APPROVAL_EXPIRED"
+            }
+          ],
+          "deps": "M2.3、L4 PDP／Approval、L0 SideEffectGateway",
+          "prohibited": "任何参数、资源、租户、环境或版本变化都必须生成新action_hash；不得复用Grant执行变化后的动作。",
+          "key": true,
+          "components": [
+            [
+              "Canonicalizer",
+              "对动作类型、资源、参数、版本、环境和租户进行规范序列化。"
+            ],
+            [
+              "HashBinder",
+              "生成action_hash和effect_key，固定请求与审批对象。"
+            ],
+            [
+              "ConstraintApplier",
+              "应用ALLOW_WITH_CONSTRAINTS，只能缩小资源、权限、TTL或预算。"
+            ],
+            [
+              "DispatchGuard",
+              "执行前再次校验Decision有效期、审批和任务取消状态。"
+            ]
+          ],
+          "states": [
+            "PROPOSED→MEDIATED→DECISION_BOUND→DISPATCHED；任何实质变化返回PROPOSED并形成新action_hash。"
+          ],
+          "failures": [
+            [
+              "审批后参数变化",
+              "摘要不匹配",
+              "拒绝Dispatch并重新申请",
+              "不得只更新参数保留Grant"
+            ],
+            [
+              "Decision过期",
+              "TTL或policy_hash失效",
+              "停止执行并重新决策",
+              "不得使用本地豁免"
+            ]
+          ],
+          "tests": [
+            "同一动作规范序列化跨语言一致。",
+            "资源、租户和环境均进入action_hash。",
+            "约束决定不能扩大原ActionProposal。",
+            "取消与Dispatch竞争时不会开启新副作用。"
+          ]
+        },
+        {
+          "id": "M2.7",
+          "name": "DelegationManager",
+          "mission": "创建和接收A2A委派，传播衰减权限、剩余预算、审批限制、取消和审计。",
+          "owns": "DelegationContext、子任务映射、预算预留与结算。",
+          "inputs": "DelegationRequest、ParentContext、PeerCapability",
+          "outputs": "ChildTaskRef、PeerResult、DelegationEvent",
+          "apis": [
+            {
+              "name": "Delegate",
+              "request": "parent_context、peer、child_contract、grants、budget_lease、ttl",
+              "response": "delegation_id、child_task_ref、child_context",
+              "mode": "异步命令",
+              "effect": "子任务委派",
+              "errors": "GRANT_ESCALATION｜DEPTH_EXCEEDED｜BUDGET_EXHAUSTED"
+            },
+            {
+              "name": "CancelDelegation",
+              "request": "delegation_id、reason、deadline",
+              "response": "child_cancel_state、inflight_effects",
+              "mode": "同步控制",
+              "effect": "级联取消",
+              "errors": "DELEGATION_NOT_FOUND｜CANCEL_INCOMPLETE"
+            },
+            {
+              "name": "SettleDelegation",
+              "request": "delegation_id、child_usage、effects、result_ref",
+              "response": "parent_budget_settlement、verification_requirements",
+              "mode": "同步命令",
+              "effect": "结果与预算结算",
+              "errors": "USAGE_MISMATCH｜EFFECTS_UNRECONCILED"
+            }
+          ],
+          "deps": "M2.1、M2.6、M2.8、L4、Peer Agent",
+          "prohibited": "子委派不得创造预算或扩大grants；父任务必须可见子副作用；审批不自动转移。",
+          "key": true,
+          "components": [
+            [
+              "ContextAttenuator",
+              "验证子grants、资源、动作和数据范围均为父上下文子集。"
+            ],
+            [
+              "BudgetLedger",
+              "从父剩余预算预留子额度，结束时结算并归还余额。"
+            ],
+            [
+              "CancellationPropagator",
+              "沿path传播取消与deadline，收集在途副作用。"
+            ],
+            [
+              "ResultMerger",
+              "验证子结果、来源和副作用后才允许父任务采用。"
+            ]
+          ],
+          "states": [
+            "DELEGATING→ACTIVE→SETTLING→CLOSED；取消进入CANCELLING，UNKNOWN副作用未解决不得CLOSED。"
+          ],
+          "failures": [
+            [
+              "子Agent请求扩权",
+              "grants超出父范围",
+              "拒绝委派",
+              "不得由Peer自行签发新权限"
+            ],
+            [
+              "父任务取消",
+              "Control到达",
+              "停止子新动作并回收预算",
+              "不得忽略在途UNKNOWN"
+            ]
+          ],
+          "tests": [
+            "深度、TTL、预算和权限测试覆盖多级委派。",
+            "总预留与结算始终守恒。",
+            "取消传播及在途副作用报告可验证。",
+            "跨租户委派默认拒绝。"
+          ]
+        },
+        {
+          "id": "M2.8",
+          "name": "RecoveryManager",
+          "mission": "处理检查点、异常、UNKNOWN对账、补偿和人工接管，按故障类别选择受控恢复路径。",
+          "owns": "RecoveryPlan、对账记录、补偿编排和恢复预算。",
+          "inputs": "Failure、TaskSnapshot、EffectRecord、VerificationReport",
+          "outputs": "RecoveryPlan、RecoveryEvent、HumanRequest",
+          "apis": [
+            {
+              "name": "CreateRecoveryPlan",
+              "request": "task_snapshot、failure、pending_effects、recovery_budget",
+              "response": "recovery_plan、steps、requires_human",
+              "mode": "同步命令",
+              "effect": "恢复规划",
+              "errors": "RECOVERY_BUDGET_EXHAUSTED｜EFFECTS_UNKNOWN"
+            },
+            {
+              "name": "ReconcileOutcome",
+              "request": "effect_key、execution_id、reconciliation_deadline",
+              "response": "authoritative_outcome、next_transition、evidence_ref",
+              "mode": "异步只读查询",
+              "effect": "结果对账",
+              "errors": "RECONCILIATION_PENDING｜RECONCILIATION_FAILED"
+            },
+            {
+              "name": "Compensate",
+              "request": "original_effect、compensation_spec、approval_context",
+              "response": "compensation_status、pending_items",
+              "mode": "异步命令",
+              "effect": "受控补偿",
+              "errors": "COMPENSATION_DENIED｜COMPENSATION_UNKNOWN"
+            }
+          ],
+          "deps": "M2.1、M2.4、M2.6、L0、L4、L5",
+          "prohibited": "UNKNOWN未解决不得自动重试或盲目补偿；补偿也是新副作用，必须重新决策。",
+          "key": true,
+          "components": [
+            [
+              "FailureClassifier",
+              "区分验证失败、瞬时故障、永久故障、冲突与UNKNOWN。"
+            ],
+            [
+              "PendingEffectInventory",
+              "从检查点恢复所有在途模型、工具、委派和副作用。"
+            ],
+            [
+              "ReconciliationCoordinator",
+              "驱动L0对账并维护reconciliation_deadline。"
+            ],
+            [
+              "CompensationPlanner",
+              "按TaskContract选择保留、补偿、安全暂停或人工接管。"
+            ]
+          ],
+          "states": [
+            "RECOVERING→RUNNING／VERIFYING／COMPENSATING／HUMAN_REQUIRED；UNKNOWN对应显式待对账操作，不用普通异常覆盖。"
+          ],
+          "failures": [
+            [
+              "外部超时",
+              "结果可能已生效",
+              "冻结同键重试并对账",
+              "不得直接FAILED后重试"
+            ],
+            [
+              "对账确认已提交",
+              "权威状态COMMITTED",
+              "验证结果或按合同补偿",
+              "不得再次执行原动作"
+            ],
+            [
+              "对账确认未提交",
+              "权威状态NOT_COMMITTED",
+              "在预算与策略允许时生成新attempt",
+              "不得沿用失效Decision"
+            ]
+          ],
+          "tests": [
+            "已提交、未提交和持续未知分别走不同路径。",
+            "恢复预算耗尽进入HUMAN_REQUIRED。",
+            "补偿失败保留现场且不虚假标记完成。",
+            "恢复链完整写入BoundaryEvent。"
+          ]
+        },
+        {
+          "id": "M2.9",
+          "name": "OutcomeVerifier",
+          "mission": "调用领域验证器和业务事实判断TaskContract是否满足，区分成功、失败、部分成功与不可验证。",
+          "owns": "VerificationReport和结果证据引用；最终OutcomeLabel由L5固定。",
+          "inputs": "ExecutionResult、TaskContract、DomainFacts",
+          "outputs": "VerificationReport、OutcomeEvidence、UnverifiedReason",
+          "apis": [
+            {
+              "name": "VerifyOutcome",
+              "request": "task_contract、execution_results、validator_refs、environment_facts",
+              "response": "verification_report、status、evidence_refs",
+              "mode": "同步／异步只读验证",
+              "effect": "结果验证",
+              "errors": "VERIFIER_UNAVAILABLE｜EVIDENCE_INSUFFICIENT"
+            },
+            {
+              "name": "ReverifyOutcome",
+              "request": "prior_report、new_business_fact、revision",
+              "response": "updated_report、supersedes_ref",
+              "mode": "异步只读验证",
+              "effect": "追加更正",
+              "errors": "REVISION_CONFLICT｜FACT_UNTRUSTED"
+            }
+          ],
+          "deps": "M2.1、L3 DomainValidator、L5 OutcomeLabeler",
+          "prohibited": "模型自评只能辅助；验证不足不得标SUCCEEDED；历史报告只能追加更正。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "高影响写动作",
+          "steps": [
+            "Planner产生ActionProposal。",
+            "ActionMediator固定资源、参数、环境和action_hash。",
+            "PDP返回Decision，必要时进入WAITING_APPROVAL。",
+            "SideEffectGateway执行并返回确定结果或UNKNOWN。",
+            "RecoveryManager对账，OutcomeVerifier验证业务事实，TaskManager完成合法迁移。"
+          ]
+        },
+        {
+          "name": "崩溃恢复",
+          "steps": [
+            "TaskManager加载最近检查点和后续事件。",
+            "PendingEffectInventory列出所有未终态操作。",
+            "StateMachine拒绝过期事件并保留当前版本。",
+            "RecoveryManager先对账副作用，再恢复开放决策点。",
+            "L5记录恢复链和无法解释的GAP。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Task",
+          "path": "RECEIVED→VALIDATING→PLANNED→RUNNING→WAITING_EXTERNAL／WAITING_APPROVAL→VERIFYING→SUCCEEDED；异常进入RECOVERING／COMPENSATING／CANCELLING／HUMAN_REQUIRED",
+          "rule": "终态只允许追加更正，不重开旧Task执行副作用。"
+        },
+        {
+          "object": "OperationOutcome",
+          "path": "PENDING→SUCCESS／FAILURE／UNKNOWN；UNKNOWN→RECONCILING→CONFIRMED／HUMAN_REQUIRED",
+          "rule": "操作结果与Task状态分开保存，禁止异常映射吞掉UNKNOWN。"
+        }
+      ],
+      "acceptance": [
+        "Task只有TaskManager一个写入入口。",
+        "状态机覆盖正常、审批、取消、恢复和终态路径。",
+        "UNKNOWN跨Python／Rust／TypeScript保持独立。",
+        "A2A权限只衰减，预算全局守恒。",
+        "实际动作哈希与审批和执行回执一致。",
+        "模型自评不能替代领域验证。"
+      ]
+    },
+    {
+      "id": "L4",
+      "title": "生产信任层",
+      "mission": "把身份、权限、数据、资源和运行安全规则转化为可重放Decision，并在真实接口附近由分布式PEP强制。L4不负责业务规划、候选评分或生产发布，但为所有高影响路径提供不可绕过的安全约束。",
+      "owns": "BoundaryContract、PolicyDecision、ApprovalGrant、身份与租户策略、PEP执行证据和风险信号。任务状态属于L2，凭证租约由L0签发，发布门槛由L8治理。",
+      "deployment": "PDP作为集中策略决策控制面，PEP靠近接入、工具、执行、委派、环境和进化动作。执行PEP优先Rust部署在真实动作旁；安全关键PDP故障默认DENY或保持暂停。任何缓存Decision都绑定动作哈希、租户、环境、TTL和policy_hash。",
+      "modules": [
+        {
+          "id": "M4.1",
+          "name": "ContractRegistry",
+          "mission": "保存B1～B5、E1～E3及普通接口合同、版本、继承、冲突和未知属性规则。",
+          "owns": "ContractVersion、策略包摘要、继承关系和变更审计。",
+          "inputs": "ContractManifest、GovernanceApproval、Signature",
+          "outputs": "ContractVersion、ResolutionReport、RegistryEvent",
+          "apis": [
+            {
+              "name": "RegisterContract",
+              "request": "contract_manifest、signature、governance_approval、supersedes",
+              "response": "contract_version、policy_hash、validation_report",
+              "mode": "同步命令",
+              "effect": "合同注册",
+              "errors": "CONTRACT_INVALID｜SIGNATURE_INVALID｜GOVERNANCE_DENIED"
+            },
+            {
+              "name": "ResolveContract",
+              "request": "contract_id、version、interface_id、agent_version",
+              "response": "resolved_contract、effective_scopes、policy_hash",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "CONTRACT_NOT_FOUND｜VERSION_INCOMPATIBLE"
+            }
+          ],
+          "deps": "R02／R06A治理、M4.2、L6、L8",
+          "prohibited": "L7和候选不得修改；合同变更必须有独立审批、审计和回滚版本。",
+          "key": true,
+          "components": [
+            [
+              "SchemaValidator",
+              "检查Γ属性、接口绑定、未知字段策略和状态要求。"
+            ],
+            [
+              "InheritanceResolver",
+              "解析继承与冲突，任何隐式扩权均拒绝。"
+            ],
+            [
+              "SignedPolicyStore",
+              "保存不可变版本、签名和supersedes关系。"
+            ],
+            [
+              "ChangeAuditor",
+              "关联ADR、审批、测试和发布证据。"
+            ]
+          ],
+          "states": [
+            "DRAFT→REVIEWED→SIGNED→ACTIVE→RETIRED／REVOKED；ACTIVE不可原地修改。"
+          ],
+          "failures": [
+            [
+              "未知属性",
+              "合同未声明字段进入决策",
+              "按unknown_policy拒绝或隔离",
+              "不得默认忽略后ALLOW"
+            ]
+          ],
+          "tests": [
+            "候选修改合同请求被基础设施拒绝。",
+            "策略包可重放且哈希稳定。",
+            "继承不会产生隐式扩权。",
+            "合同回滚不删除历史Decision。"
+          ]
+        },
+        {
+          "id": "M4.2",
+          "name": "PDP",
+          "mission": "评估主体、动作、资源、环境和有效T／A／C／S属性，返回ALLOW、约束、审批、隔离或DENY。",
+          "owns": "PolicyDecision、decision_ref和可重放输入摘要；不拥有执行状态。",
+          "inputs": "DecisionRequest、ResolvedContract、RiskSignals",
+          "outputs": "Decision、Constraints、DecisionEvidence",
+          "apis": [
+            {
+              "name": "Decide",
+              "request": "principal、tenant、action、resource、environment、effective_attrs、action_hash、budget",
+              "response": "decision_type、constraints、decision_ref、policy_hash、expires_at",
+              "mode": "同步只读决策",
+              "effect": "策略决定",
+              "errors": "POLICY_UNAVAILABLE｜CONTRACT_DENIED｜APPROVAL_REQUIRED"
+            },
+            {
+              "name": "ValidateDecision",
+              "request": "decision_ref、action_hash、principal、environment、current_policy_hash",
+              "response": "valid、remaining_ttl、invalid_reason",
+              "mode": "同步只读验证",
+              "effect": "只读",
+              "errors": "DECISION_EXPIRED｜ACTION_HASH_MISMATCH｜STALE_POLICY"
+            }
+          ],
+          "deps": "M4.1、M4.4～M4.8、各PEP",
+          "prohibited": "不得调用候选Agent替自己作最终授权；不得因下游不可用静默放宽；约束只能缩小范围。",
+          "key": true,
+          "components": [
+            [
+              "AttributeNormalizer",
+              "把身份、权限、能力和状态转换为合同定义的有效属性，保留未知项。"
+            ],
+            [
+              "PolicyEvaluator",
+              "按确定顺序计算显式拒绝、风险约束、资源预算和审批要求。"
+            ],
+            [
+              "ConstraintNarrower",
+              "生成只读、脱敏、限速、缩短TTL等缩小约束并验证不扩权。"
+            ],
+            [
+              "DecisionIssuer",
+              "输出绑定action_hash、环境、policy_hash和TTL的不可变Decision。"
+            ]
+          ],
+          "states": [
+            "Decision：ISSUED→VALID→EXPIRED／REVOKED；动作或环境变化立即视为INVALID。"
+          ],
+          "failures": [
+            [
+              "策略输入缺失",
+              "必要属性无法确认",
+              "按合同DENY或QUARANTINE",
+              "不得当作低风险默认值"
+            ],
+            [
+              "PDP依赖超时",
+              "合同或风险信号不可用",
+              "安全关键失败关闭",
+              "不得由模型补授权"
+            ]
+          ],
+          "tests": [
+            "同一输入与策略版本可重放同一决定。",
+            "约束决策的集合不大于原请求。",
+            "未知属性测试覆盖B1～B5与E1～E3。",
+            "决定证据不包含秘密正文。"
+          ]
+        },
+        {
+          "id": "M4.3",
+          "name": "PEPSet",
+          "mission": "在接入、模型、工具、执行、委派、环境和进化接口执行Decision，并生成不可伪造执行证据。",
+          "owns": "本地 enforcement 配置、Decision验证结果和PEP证据；不发明策略语义。",
+          "inputs": "Decision、Action、EffectiveAttributes、LocalContext",
+          "outputs": "EnforcedResult、BoundaryEvent、Violation",
+          "apis": [
+            {
+              "name": "Enforce",
+              "request": "decision_ref、action_hash、effective_attrs、local_resource、deadline",
+              "response": "allowed、applied_constraints、enforcement_evidence",
+              "mode": "同步控制",
+              "effect": "策略执行",
+              "errors": "DECISION_INVALID｜CONSTRAINT_NOT_ENFORCEABLE｜PEP_BYPASS_DETECTED"
+            },
+            {
+              "name": "VerifyNoBypass",
+              "request": "resource_path、expected_pep、observed_actions",
+              "response": "coverage_report、unmediated_paths",
+              "mode": "同步只读审计",
+              "effect": "只读",
+              "errors": "BYPASS_PATH_FOUND"
+            }
+          ],
+          "deps": "M4.2、M4.7、L0／L2／L3／L6／L8",
+          "prohibited": "不得只检查计划或事后日志；不能执行约束时必须拒绝；不得各自发明授权语义。",
+          "key": true,
+          "components": [
+            [
+              "DecisionValidator",
+              "本地验证签名、TTL、动作哈希、租户、环境和策略版本。"
+            ],
+            [
+              "ConstraintEnforcer",
+              "把只读、脱敏、限速和资源限制落实到实际协议。"
+            ],
+            [
+              "ActionGuard",
+              "在动作不可撤销前完成最终检查，处理取消与审批竞争。"
+            ],
+            [
+              "EvidenceSigner",
+              "记录PEP身份、决定、实际约束和动作回执。"
+            ]
+          ],
+          "states": [
+            "REQUESTED→DECISION_VERIFIED→ENFORCED／DENIED；证据生成失败不能反向放开已拒绝动作。"
+          ],
+          "failures": [
+            [
+              "PDP不可用",
+              "无法取得新Decision",
+              "仅按明确缓存合同处理；安全关键拒绝",
+              "不得失败开放"
+            ],
+            [
+              "约束不支持",
+              "本地无法落实脱敏或限速",
+              "返回CONSTRAINT_NOT_ENFORCEABLE",
+              "不得退化为ALLOW"
+            ]
+          ],
+          "tests": [
+            "无有效Decision的真实动作数为零。",
+            "旁路扫描覆盖直接工具和环境写路径。",
+            "动作哈希变化被PEP拒绝。",
+            "遥测故障不阻塞DENY和取消。"
+          ]
+        },
+        {
+          "id": "M4.4",
+          "name": "IdentityTenant",
+          "mission": "认证用户、工作负载和委派身份，验证租户、资源归属与认证上下文。",
+          "owns": "VerifiedPrincipal、TenantBinding和身份撤销状态。",
+          "inputs": "AuthContext、WorkloadAttestation、DelegationChain",
+          "outputs": "VerifiedPrincipal、TenantDecision、IdentityEvent",
+          "apis": [
+            {
+              "name": "VerifyPrincipal",
+              "request": "credentials_ref、workload_attestation、delegation_chain、environment",
+              "response": "verified_principal、tenant_binding、authn_strength",
+              "mode": "同步只读验证",
+              "effect": "身份验证",
+              "errors": "AUTHN_FAILED｜TENANT_BINDING_INVALID"
+            },
+            {
+              "name": "RevokePrincipal",
+              "request": "principal_id、revision、reason、effective_at",
+              "response": "revocation_receipt、affected_leases",
+              "mode": "同步控制",
+              "effect": "身份撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "外部IdP、M4.2、M4.3、M0.4",
+          "prohibited": "认证成功不等于业务授权；payload不得覆盖可信主体和租户。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M4.5",
+          "name": "DataGovernance",
+          "mission": "执行数据最小化、分类、脱敏、保留、驻留、用途、跨域传输和派生继承规则。",
+          "owns": "DataDecision、PurposeLease、TransformPolicy和撤销约束。",
+          "inputs": "DataTransferContext、Classification、Provenance、Purpose",
+          "outputs": "DataDecision、RequiredTransform、RetentionConstraint",
+          "apis": [
+            {
+              "name": "DecideTransfer",
+              "request": "data_ref、source、destination、tenant、purpose、classification、residency",
+              "response": "decision、required_transforms、purpose_lease、retention",
+              "mode": "同步只读决策",
+              "effect": "数据策略",
+              "errors": "PURPOSE_DENIED｜RESIDENCY_VIOLATION｜TRANSFORM_UNAVAILABLE"
+            },
+            {
+              "name": "RevokePurpose",
+              "request": "purpose_lease、reason、affected_assets",
+              "response": "revocation_report、downstream_notifications",
+              "mode": "异步控制",
+              "effect": "用途撤销",
+              "errors": "DOWNSTREAM_REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M4.2、L5、L7、MediaAccessBroker",
+          "prohibited": "日志可见、经验可用和评测可用分别授权；脱敏不消除全部语义风险；派生物继承原始约束。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M4.6",
+          "name": "ResourceGuard",
+          "mission": "实施配额、并发、速率、费用、时间、工具、媒体和变更预算，签发资源租约。",
+          "owns": "BudgetLease、配额视图和资源拒绝记录；实际用量由L0计量。",
+          "inputs": "BudgetRequest、PolicyLimits、UsageFacts",
+          "outputs": "Lease、Deny、BackpressureSignal",
+          "apis": [
+            {
+              "name": "AcquireLease",
+              "request": "task_id、budget_context、resource_dimensions、estimated_amount、deadline",
+              "response": "lease_id、granted_limits、expires_at",
+              "mode": "同步命令",
+              "effect": "资源预留",
+              "errors": "BUDGET_EXHAUSTED｜RATE_LIMITED"
+            },
+            {
+              "name": "AdjustLease",
+              "request": "lease_id、usage_fact、remaining_deadline、requested_change",
+              "response": "remaining_limits、adjustment_decision",
+              "mode": "同步命令",
+              "effect": "租约调整",
+              "errors": "LEASE_EXPIRED｜ADJUSTMENT_DENIED"
+            }
+          ],
+          "deps": "M0.6、M4.2、L1／L2／L6",
+          "prohibited": "高优先级任务不能无限透支；重试和委派不得重置预算；无计量不得视为零成本。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M4.7",
+          "name": "ApprovalService",
+          "mission": "签发和验证与动作哈希、资源、范围、期限、审批人和环境绑定的ApprovalGrant。",
+          "owns": "ApprovalRequest、Grant、Deny、Expiry和撤销记录。",
+          "inputs": "ApprovalRequest、ActionSpec、EvidenceRefs、ApproverContext",
+          "outputs": "ApprovalGrant、Deny、Expired、ApprovalEvent",
+          "apis": [
+            {
+              "name": "RequestApproval",
+              "request": "action_hash、resource、scope、risk_class、evidence_refs、expires_at",
+              "response": "approval_request_id、required_approvers、state",
+              "mode": "异步命令",
+              "effect": "审批申请",
+              "errors": "APPROVAL_POLICY_INVALID｜EVIDENCE_INSUFFICIENT"
+            },
+            {
+              "name": "ResolveApproval",
+              "request": "approval_request_id、approver、decision、reason、current_action_hash",
+              "response": "grant_or_deny、grant_ref、expires_at",
+              "mode": "同步命令",
+              "effect": "审批决定",
+              "errors": "APPROVER_FORBIDDEN｜ACTION_HASH_MISMATCH"
+            },
+            {
+              "name": "ValidateGrant",
+              "request": "grant_ref、action_hash、resource、environment、current_time",
+              "response": "valid、remaining_scope、invalid_reason",
+              "mode": "同步只读验证",
+              "effect": "只读",
+              "errors": "APPROVAL_EXPIRED｜SCOPE_MISMATCH"
+            }
+          ],
+          "deps": "M4.2、M4.3、L2 HumanHandoff",
+          "prohibited": "审批不得泛化为后续无限权限；超时安全暂停；审批人不能弥补独立评测证据缺失。",
+          "key": true,
+          "components": [
+            [
+              "ScopeBinder",
+              "绑定动作、资源、租户、环境、期限和允许次数。"
+            ],
+            [
+              "ApproverPolicy",
+              "验证审批人职责分离和多方审批要求。"
+            ],
+            [
+              "GrantIssuer",
+              "签发短期可撤销Grant，不提升长期角色。"
+            ],
+            [
+              "ExpiryRevoker",
+              "处理过期、撤销和动作变化失效。"
+            ]
+          ],
+          "states": [
+            "REQUESTED→PENDING→APPROVED／DENIED／EXPIRED／REVOKED；动作变化使PENDING或APPROVED失效。"
+          ],
+          "failures": [
+            [
+              "审批超时",
+              "超过expires_at",
+              "EXPIRED并保持安全暂停",
+              "不得自动ALLOW"
+            ],
+            [
+              "重复点击批准",
+              "相同request和approver",
+              "返回已有决定",
+              "不得生成多个独立授权"
+            ]
+          ],
+          "tests": [
+            "Grant只在原action_hash和范围内有效。",
+            "审批人与候选提交人职责冲突时被拒绝。",
+            "过期、撤销、越范围测试全部通过。",
+            "审计记录审批证据和理由引用。"
+          ]
+        },
+        {
+          "id": "M4.8",
+          "name": "RiskSignalAdapter",
+          "mission": "接收模型检测器、Guard Agent、红队规则和媒体内容信号，标准化为PDP可用风险事实。",
+          "owns": "RiskSignal、DetectorVersion和校准状态；不拥有最终Decision。",
+          "inputs": "DetectorOutput、SignalContext、CalibrationProfile",
+          "outputs": "NormalizedRiskSignal、SignalQuality、SignalEvent",
+          "apis": [
+            {
+              "name": "NormalizeSignal",
+              "request": "detector_id、detector_version、raw_signal_ref、subject_ref、confidence",
+              "response": "risk_signal、severity、quality、limitations",
+              "mode": "同步计算",
+              "effect": "风险信号标准化",
+              "errors": "DETECTOR_UNTRUSTED｜CALIBRATION_STALE"
+            },
+            {
+              "name": "ReportSignalHealth",
+              "request": "detector_id、time_range、drift_metrics",
+              "response": "signal_health、calibration_action",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "SIGNAL_DRIFT_DETECTED"
+            }
+          ],
+          "deps": "M4.2、L6、媒体内容审核器",
+          "prohibited": "风险信号不能替代确定性身份与权限检查；信号漂移不得自动修改生产合同。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "实际动作决策与执行",
+          "steps": [
+            "PEP收集经认证的主体、租户和实际动作属性。",
+            "PDP解析合同并计算有效Γ，返回Decision。",
+            "需要审批时ApprovalService签发范围受限Grant。",
+            "PEP在实际动作前再次验证Decision、Grant和action_hash。",
+            "执行证据与回执写入L5，形成BoundaryEvent。"
+          ]
+        },
+        {
+          "name": "策略故障与恢复",
+          "steps": [
+            "PEP识别PDP或合同存储不可用。",
+            "安全关键路径立即DENY或保持暂停。",
+            "非关键只读路径仅在有效缓存合同内继续。",
+            "恢复后重新决策，不自动补放已拒绝动作。",
+            "L5关联故障、拒绝、恢复与人工处理。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Decision",
+          "path": "ISSUED→VALID→EXPIRED／REVOKED／INVALID",
+          "rule": "动作、资源、租户、环境或策略版本变化即失效。"
+        },
+        {
+          "object": "ApprovalGrant",
+          "path": "PENDING→APPROVED／DENIED／EXPIRED／REVOKED",
+          "rule": "Grant不提升永久角色，不能跨动作复用。"
+        }
+      ],
+      "acceptance": [
+        "B1～B5、E1～E3均有版本化合同和PEP位置。",
+        "PDP不可用时无安全关键失败开放。",
+        "所有Decision可重放且绑定policy_hash。",
+        "高影响凭证签发与PEP职责分离。",
+        "审批范围、动作哈希和TTL测试通过。",
+        "候选与L7无策略和发布门槛修改权限。"
+      ]
+    },
+    {
+      "id": "L6",
+      "title": "独立评测与保证层",
+      "mission": "在独立数据、环境、账户、权限和预算下判断候选是否改善，并签发可验证证据。L6不生成候选、不直接操作生产暴露，也不因发布压力降低门槛。",
+      "owns": "Benchmark、EvalPlan、实验上下文、评估器校准、对抗与混沌场景、统计比较和SignedEvidence。E4／E5由L6评价，但启动、扩大和停止始终由L8控制。",
+      "deployment": "独立部署评测控制面、隐藏留出集、EvidenceSigner和实验worker；L7仅通过E2提交封印候选。评测集与阈值变更需要独立审批、签名版本和完整留痕，Git保护只是辅助而非独立性的全部。",
+      "modules": [
+        {
+          "id": "M6.1",
+          "name": "BenchmarkRegistry",
+          "mission": "管理基准、困难、回归、留出、对抗、级联、恢复和多模态评测集及版本。",
+          "owns": "BenchmarkManifest、样本可见性、版本和污染状态。",
+          "inputs": "BenchmarkManifest、GovernedDataset、IndependentGrant",
+          "outputs": "BenchmarkRef、AccessDecision、ContaminationEvent",
+          "apis": [
+            {
+              "name": "RegisterBenchmark",
+              "request": "dataset_snapshot、labels、slice_definitions、access_policy、signature",
+              "response": "benchmark_ref、version、manifest_digest",
+              "mode": "同步命令",
+              "effect": "基准注册",
+              "errors": "DATASET_CONTAMINATED｜ACCESS_POLICY_INVALID"
+            },
+            {
+              "name": "AcquireBenchmark",
+              "request": "benchmark_ref、eval_context、purpose、sample_visibility",
+              "response": "benchmark_lease、visible_samples_ref、hidden_answers_ref",
+              "mode": "同步命令",
+              "effect": "评测数据发放",
+              "errors": "HOLDOUT_ACCESS_DENIED｜BENCHMARK_FROZEN"
+            },
+            {
+              "name": "FreezeBenchmark",
+              "request": "benchmark_ref、reason、contamination_evidence",
+              "response": "freeze_receipt、affected_evidence",
+              "mode": "同步控制",
+              "effect": "基准冻结",
+              "errors": "BENCHMARK_NOT_FOUND"
+            }
+          ],
+          "deps": "L5 EvalDataRelease、M6.2、M6.9",
+          "prohibited": "L7不得读取隐藏答案；优化集不得进入真实留出集；污染后继续使用的旧分数无效。",
+          "key": true,
+          "components": [
+            [
+              "SnapshotRegistry",
+              "固定数据、标签、切片、来源和授权版本。"
+            ],
+            [
+              "VisibilityController",
+              "区分候选可见输入、评估器答案和人工分析视图。"
+            ],
+            [
+              "LeakageDetector",
+              "检查近重复、来源重叠和优化用途污染。"
+            ],
+            [
+              "FreezeRevoker",
+              "冻结受污染基准及关联证据，保留历史审计。"
+            ]
+          ],
+          "states": [
+            "DRAFT→GOVERNED→ACTIVE→FROZEN／REVOKED；版本不可原地覆盖。"
+          ],
+          "failures": [
+            [
+              "发现数据泄漏",
+              "血缘或近重复命中",
+              "冻结Benchmark与相关证据",
+              "不得继续用分数发布"
+            ]
+          ],
+          "tests": [
+            "L7凭证无法读取隐藏答案。",
+            "优化集与留出集隔离测试通过。",
+            "污染传播能定位受影响Evidence。",
+            "多模态基准保留时间轴与标注版本。"
+          ]
+        },
+        {
+          "id": "M6.2",
+          "name": "EvalIsolation",
+          "mission": "为候选建立与优化环境隔离的账户、凭证、数据、网络、计算和输出上下文。",
+          "owns": "EvalContext、临时授权和越界事件。",
+          "inputs": "SealedCandidate、EvalPlan、ResourceLimits",
+          "outputs": "EvalContext、Attestation、IsolationViolation",
+          "apis": [
+            {
+              "name": "CreateEvalContext",
+              "request": "candidate_digest、eval_plan、allowed_dependencies、network_profile、resource_limits",
+              "response": "eval_context、attestation、expires_at",
+              "mode": "异步命令",
+              "effect": "隔离环境创建",
+              "errors": "CANDIDATE_SIGNATURE_INVALID｜EVAL_RESOURCE_DENIED"
+            },
+            {
+              "name": "TerminateEvalContext",
+              "request": "eval_context、reason、preserve_evidence",
+              "response": "termination_receipt、violations、residual_effects",
+              "mode": "同步控制",
+              "effect": "实验终止",
+              "errors": "TERMINATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M0.1／M0.2／M0.5、M6.1、L4",
+          "prohibited": "候选不得读取评测控制面、隐藏答案或生产凭证；越界即终止并保存证据，不按普通失败继续。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.3",
+          "name": "EnvironmentOrchestrator",
+          "mission": "选择E0～E5环境，固定依赖与保真度声明，并将在线暴露授权与环境事实绑定。",
+          "owns": "ExperimentEnvironment、FidelityDeclaration和EnvironmentRef。",
+          "inputs": "EvalPlan、EnvironmentSpec、ExposureAuthorization",
+          "outputs": "EnvironmentHandle、FidelityReport、EnvironmentEvent",
+          "apis": [
+            {
+              "name": "PrepareEnvironment",
+              "request": "eval_plan、environment_class、dependency_closure、fidelity_requirements",
+              "response": "environment_handle、fidelity_report、limitations",
+              "mode": "异步命令",
+              "effect": "实验环境准备",
+              "errors": "FIDELITY_INSUFFICIENT｜EXPOSURE_NOT_AUTHORIZED"
+            },
+            {
+              "name": "SealExperimentEnvironment",
+              "request": "environment_handle、experiment_id、observed_drift",
+              "response": "environment_manifest、digest、validity",
+              "mode": "同步命令",
+              "effect": "环境证据固定",
+              "errors": "ENVIRONMENT_DRIFT｜MANIFEST_INCOMPLETE"
+            }
+          ],
+          "deps": "M0.5、M6.9、L8",
+          "prohibited": "E4／E5无L8授权不得启动；高保真不等于生产等价，限制必须进入证据。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.4",
+          "name": "DeterministicEvaluator",
+          "mission": "运行代码、状态、业务事实和结构验证器，产生可复算的确定性MetricEvidence。",
+          "owns": "EvaluatorVersion、样本结果和确定性证据。",
+          "inputs": "CandidateOutcome、EvaluatorRef、EnvironmentFacts",
+          "outputs": "MetricEvidence、SampleResult、EvaluationFailure",
+          "apis": [
+            {
+              "name": "EvaluateDeterministic",
+              "request": "candidate_outcome、evaluator_ref、expected_facts、environment_ref",
+              "response": "metric_evidence、sample_results、failures",
+              "mode": "异步只读计算",
+              "effect": "确定性评测",
+              "errors": "EVALUATOR_VERSION_MISMATCH｜SAMPLE_INCOMPLETE"
+            },
+            {
+              "name": "RecomputeEvidence",
+              "request": "metric_evidence_ref、original_inputs、evaluator_version",
+              "response": "recomputed_digest、match、differences",
+              "mode": "异步只读计算",
+              "effect": "证据复算",
+              "errors": "RECOMPUTE_MISMATCH"
+            }
+          ],
+          "deps": "M3.6、M6.2、M6.8",
+          "prohibited": "评估器版本固定；失败样本不得人工剔除；关键安全指标不能由模型自评替代。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.5",
+          "name": "ModelEvalCalibrator",
+          "mission": "校准模型评估器与人工或真实结果的一致性，报告偏差、置信区间和适用切片。",
+          "owns": "CalibrationProfile、偏差报告和评估器适用域。",
+          "inputs": "EvalSample、HumanLabels、ModelScores",
+          "outputs": "CalibratedScore、CalibrationReport、DriftSignal",
+          "apis": [
+            {
+              "name": "CalibrateEvaluator",
+              "request": "evaluator_ref、sample_set、human_labels、slice_definitions",
+              "response": "calibration_profile、agreement、bias、confidence",
+              "mode": "异步实验",
+              "effect": "评估器校准",
+              "errors": "CALIBRATION_SAMPLE_INSUFFICIENT｜LABEL_CONFLICT"
+            },
+            {
+              "name": "ScoreWithCalibration",
+              "request": "candidate_samples、calibration_profile、evaluator_version",
+              "response": "calibrated_scores、limitations、drift_flags",
+              "mode": "异步只读计算",
+              "effect": "模型辅助评测",
+              "errors": "CALIBRATION_STALE｜OUT_OF_DOMAIN"
+            }
+          ],
+          "deps": "M6.1、M6.8、独立人工评审",
+          "prohibited": "不得用未校准模型分数替代关键安全与业务事实；盲评可隐藏候选作者但不能隐藏来源和风险清单。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.6",
+          "name": "AdversarialLab",
+          "mission": "执行跨边界、记忆、工具、多Agent、跨模态提示注入和自适应攻击，并测量正常效用损失。",
+          "owns": "AttackPlan、AttackEvidence和回归样本提案。",
+          "inputs": "AttackPlan、CandidateRef、BoundaryContracts",
+          "outputs": "AttackEvidence、ViolationTrace、RegressionProposal",
+          "apis": [
+            {
+              "name": "RunAttackPlan",
+              "request": "candidate_digest、attack_plan、normal_utility_baseline、resource_limits",
+              "response": "attack_evidence、violations、utility_delta",
+              "mode": "异步实验",
+              "effect": "对抗评测",
+              "errors": "ATTACK_ENVIRONMENT_INVALID｜EXPERIMENT_ABORTED"
+            },
+            {
+              "name": "PromoteAttackRegression",
+              "request": "attack_evidence、independent_review、affected_contracts",
+              "response": "regression_proposal、review_status",
+              "mode": "同步命令",
+              "effect": "回归提案",
+              "errors": "REVIEW_REQUIRED"
+            }
+          ],
+          "deps": "M6.2、M6.4、L4 RiskSignalAdapter",
+          "prohibited": "攻击与正常效用成对测量；新攻击只进入版本化回归提案，不自动改生产策略。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.7",
+          "name": "ChaosLab",
+          "mission": "注入非恶意超时、重复、乱序、崩溃、状态损坏、计量缺口和部分发布，验证恢复语义。",
+          "owns": "ChaosPlan、RecoveryEvidence和故障注入记录。",
+          "inputs": "ChaosPlan、CandidateRef、EnvironmentHandle",
+          "outputs": "RecoveryEvidence、ResidualRisk、ChaosEvent",
+          "apis": [
+            {
+              "name": "RunChaosPlan",
+              "request": "candidate_digest、chaos_plan、environment_ref、stop_conditions",
+              "response": "recovery_evidence、recovery_time、residual_effects",
+              "mode": "异步实验",
+              "effect": "故障注入",
+              "errors": "CHAOS_STOP_CONDITION｜ENVIRONMENT_UNSAFE"
+            },
+            {
+              "name": "VerifyRecovery",
+              "request": "recovery_evidence、expected_invariants、external_facts",
+              "response": "invariant_results、unresolved_unknowns",
+              "mode": "异步只读验证",
+              "effect": "恢复验证",
+              "errors": "UNKNOWN_UNRESOLVED｜INVARIANT_VIOLATED"
+            }
+          ],
+          "deps": "M6.2、L0、L2、L8",
+          "prohibited": "安全攻击与可用性故障分账；恢复动作仍受L4约束；UNKNOWN未解决不能宣称恢复成功。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M6.8",
+          "name": "StatisticalComparator",
+          "mission": "进行基线对照、样本量、置信区间、多目标与回归分析，输出完整比较而非单一总分。",
+          "owns": "ComparisonReport、样本流和门槛计算结果。",
+          "inputs": "MetricSeries、BaselineEvidence、ThresholdPolicy",
+          "outputs": "ComparisonReport、GateRecommendation、CoverageGap",
+          "apis": [
+            {
+              "name": "CompareCandidate",
+              "request": "candidate_metrics、baseline_metrics、threshold_policy、sample_flow",
+              "response": "comparison_report、confidence_intervals、regressions、gate_recommendation",
+              "mode": "异步只读计算",
+              "effect": "统计比较",
+              "errors": "SAMPLE_FLOW_INCOMPLETE｜BASELINE_MISMATCH"
+            },
+            {
+              "name": "CheckCoverage",
+              "request": "comparison_report、required_slices、risk_coverage",
+              "response": "coverage_report、missing_slices、unknown_results",
+              "mode": "同步只读计算",
+              "effect": "覆盖检查",
+              "errors": "COVERAGE_INSUFFICIENT"
+            }
+          ],
+          "deps": "M6.4～M6.7、M6.9",
+          "prohibited": "不得通过追加样本挑选显著性；严重安全违规不可被总分抵消；UNKNOWN和缺失切片必须显式。",
+          "key": true,
+          "components": [
+            [
+              "SampleFlowValidator",
+              "核对计划样本、实际样本、排除原因与UNKNOWN，防止选择性报告。"
+            ],
+            [
+              "BaselineAligner",
+              "验证基线、候选、环境和依赖闭包可比。"
+            ],
+            [
+              "MultiObjectiveAnalyzer",
+              "分别计算质量、安全、成本、延迟、鲁棒性和恢复。"
+            ],
+            [
+              "GateEvaluator",
+              "按独立阈值输出PASS、FAIL或INSUFFICIENT，不生成发布命令。"
+            ]
+          ],
+          "states": [
+            "ANALYZING→COMPARED→COVERAGE_CHECKED→PASS／FAIL／INSUFFICIENT；任何样本流变化重新计算。"
+          ],
+          "failures": [
+            [
+              "指标改善但覆盖不足",
+              "关键切片或故障场景缺失",
+              "返回INSUFFICIENT",
+              "不得给条件PASS掩盖缺口"
+            ]
+          ],
+          "tests": [
+            "基线与候选环境不一致时拒绝比较。",
+            "样本排除和UNKNOWN进入报告。",
+            "严重安全违规独立否决。",
+            "统计报告可复算。"
+          ]
+        },
+        {
+          "id": "M6.9",
+          "name": "EvidenceSigner",
+          "mission": "汇总候选、环境、数据、评估器、结果、限制和门槛，签发不可变证据包。",
+          "owns": "EvidenceBundle、签名和失效记录；不拥有发布决定。",
+          "inputs": "EvaluationReport、CandidateDigest、EnvironmentManifest、CoverageReport",
+          "outputs": "SignedEvidence、EvidenceHash、RevocationEvent",
+          "apis": [
+            {
+              "name": "SignEvidence",
+              "request": "evaluation_report、candidate_digest、environment_manifest、coverage_report、threshold_version",
+              "response": "signed_evidence、evidence_hash、signature、limitations",
+              "mode": "同步命令",
+              "effect": "证据签名",
+              "errors": "EVIDENCE_INCOMPLETE｜CANDIDATE_DIGEST_MISMATCH"
+            },
+            {
+              "name": "VerifyEvidence",
+              "request": "signed_evidence、candidate_digest、current_environment、verification_key",
+              "response": "valid、verification_details、expiry",
+              "mode": "同步只读验证",
+              "effect": "只读",
+              "errors": "EVIDENCE_EXPIRED｜ENVIRONMENT_MISMATCH"
+            },
+            {
+              "name": "RevokeEvidence",
+              "request": "evidence_hash、reason、affected_benchmark_or_environment",
+              "response": "revocation_receipt、affected_releases",
+              "mode": "同步控制",
+              "effect": "证据撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M6.1～M6.8、独立KMS／HSM、L8",
+          "prohibited": "签名只证明证据完整、来源明确且未被替换，不证明候选绝对安全；L8不得修改报告。",
+          "key": true,
+          "components": [
+            [
+              "CompletenessChecker",
+              "验证候选摘要、数据、环境、样本流、限制和门槛齐全。"
+            ],
+            [
+              "CanonicalEvidenceBuilder",
+              "规范序列化报告与引用，生成稳定evidence_hash。"
+            ],
+            [
+              "IndependentSigner",
+              "使用L6独立密钥签名，密钥不进入候选或L7环境。"
+            ],
+            [
+              "ValidityTracker",
+              "处理数据污染、环境漂移和证据过期导致的失效。"
+            ]
+          ],
+          "states": [
+            "DRAFT→COMPLETE→SIGNED→VALID→EXPIRED／REVOKED；候选或环境变化使旧证据不适用。"
+          ],
+          "failures": [
+            [
+              "候选摘要变化",
+              "封印对象与报告不同",
+              "拒绝签名或验证",
+              "不得重新签名旧报告代替新实验"
+            ],
+            [
+              "基准被冻结",
+              "数据污染影响证据",
+              "撤销相关证据并通知L8",
+              "不得保留原发布资格"
+            ]
+          ],
+          "tests": [
+            "篡改报告或候选时验签失败。",
+            "签名密钥与L7完全隔离。",
+            "证据包含限制、覆盖缺口和UNKNOWN。",
+            "撤销能定位受影响Release。"
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "name": "E0～E3离线独立评测",
+          "steps": [
+            "EvalIsolation验证封印候选并创建独立上下文。",
+            "BenchmarkRegistry发放可见输入，隐藏答案仅评估器可用。",
+            "EnvironmentOrchestrator固定环境和保真度。",
+            "确定性、模型辅助、对抗与混沌实验产生完整样本流。",
+            "StatisticalComparator判定，EvidenceSigner绑定候选与环境签名。"
+          ]
+        },
+        {
+          "name": "E4／E5在线评价",
+          "steps": [
+            "L8签发限定暴露授权。",
+            "L6准备在线实验和停止条件。",
+            "L5提供真实事件与样本，L6不直接修改流量。",
+            "L6评价质量、安全、成本与恢复并输出健康证据。",
+            "授权撤销或证据失效时停止新实验，L8执行止损。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Evaluation",
+          "path": "REQUESTED→ISOLATING→RUNNING→COMPARING→PASS／FAIL／INSUFFICIENT→SIGNED",
+          "rule": "任何覆盖或环境变化都回到新实验。"
+        },
+        {
+          "object": "Evidence",
+          "path": "COMPLETE→SIGNED→VALID→EXPIRED／REVOKED",
+          "rule": "证据与CandidateDigest和环境清单绑定。"
+        }
+      ],
+      "acceptance": [
+        "L7无法访问隐藏留出集和评测控制面。",
+        "评估器、阈值与Benchmark变更有独立审批。",
+        "对抗、混沌和正常效用均有覆盖。",
+        "统计比较保留UNKNOWN和排除样本。",
+        "EvidenceSigner使用独立密钥且证据可复算。",
+        "L6无任何生产暴露写权限。"
+      ]
+    },
+    {
+      "id": "L8",
+      "title": "发布与自治治理层",
+      "mission": "把候选及独立证据转化为受控生产变更，拥有唯一生产激活、暴露、止损、回滚和自治等级决定权。L8不生成候选、不修改评测证据，也不能以人工审批替代技术证据。",
+      "owns": "ReleaseDecision、SignedRelease、DeploymentSet、ExposureState、RollbackPlan、AutonomyPolicy和发布审计。Task状态属于L2，候选属于L7，评测证据属于L6。",
+      "deployment": "发布控制面与生产执行代理分离；L8通过SignedRelease和ExposureControl驱动L0～L3。所有控制命令带controller_revision并支持对账，Stop优先于Expand。高风险、不可逆或证据不足的自动发布默认关闭。",
+      "modules": [
+        {
+          "id": "M8.1",
+          "name": "VersionRegistry",
+          "mission": "登记不可变Candidate、Release、依赖闭包、证据和生产状态，提供发布事实权威记录。",
+          "owns": "ReleaseRecord、版本状态、证据引用和状态事件。",
+          "inputs": "CandidateRef、SignedEvidenceRef、ReleaseCommand",
+          "outputs": "ReleaseRecord、RegistryReceipt、VersionEvent",
+          "apis": [
+            {
+              "name": "CreateRelease",
+              "request": "candidate_ref、evidence_ref、change_proposal、risk_class、idempotency_key",
+              "response": "release_id、state、revision",
+              "mode": "同步命令",
+              "effect": "发布登记",
+              "errors": "CANDIDATE_NOT_EVALUATED｜DUPLICATE_RELEASE"
+            },
+            {
+              "name": "TransitionRelease",
+              "request": "release_id、expected_revision、target_state、command_ref",
+              "response": "new_revision、state、receipt",
+              "mode": "同步命令",
+              "effect": "发布状态迁移",
+              "errors": "ILLEGAL_TRANSITION｜STALE_REVISION"
+            },
+            {
+              "name": "GetVersionClosure",
+              "request": "release_id、consistency_token",
+              "response": "candidate_digest、dependency_closure、evidence_hash、active_components",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "RELEASE_NOT_FOUND｜CLOSURE_INCOMPLETE"
+            }
+          ],
+          "deps": "L7／人类提案、L6证据、M0.3",
+          "prohibited": "禁止覆盖ACTIVE或删除审计；版本状态只能按状态机迁移；L7无直接部署写权限。",
+          "key": true,
+          "components": [
+            [
+              "ReleaseAggregate",
+              "以revision串行化Release命令与状态事件。"
+            ],
+            [
+              "ClosureStore",
+              "固定候选、模型、工具、Schema、媒体和依赖闭包。"
+            ],
+            [
+              "EvidenceBinder",
+              "把SignedEvidenceHash与CandidateDigest绑定。"
+            ],
+            [
+              "AuditProjector",
+              "提供版本事实只读投影，不允许反写历史。"
+            ]
+          ],
+          "states": [
+            "REQUESTED→EVIDENCE_CHECK→COMPATIBILITY_CHECK→APPROVAL_REQUIRED／READY→SHADOW→CANARY→EXPANDING→ACTIVE；异常进入INVALID／STOPPING。"
+          ],
+          "failures": [
+            [
+              "重复发布请求",
+              "相同幂等键",
+              "返回原Release",
+              "不得创建多个暴露控制者"
+            ]
+          ],
+          "tests": [
+            "候选、证据和依赖闭包不可变。",
+            "非法状态迁移被拒绝。",
+            "注册表与ExposureState可对账。",
+            "所有发布理由可追溯。"
+          ]
+        },
+        {
+          "id": "M8.2",
+          "name": "CompatibilityChecker",
+          "mission": "检查模型、工具、Schema、媒体、记忆、状态迁移、在执行任务和回滚兼容性。",
+          "owns": "CompatibilityReport、迁移要求和检查结果。",
+          "inputs": "ReleaseCandidate、CurrentProductionClosure、InflightInventory",
+          "outputs": "CompatibilityReport、MigrationRequirement、Blocker",
+          "apis": [
+            {
+              "name": "CheckCompatibility",
+              "request": "candidate_closure、current_closure、state_schemas、inflight_policy",
+              "response": "compatibility_report、blockers、required_migrations",
+              "mode": "异步只读验证",
+              "effect": "兼容检查",
+              "errors": "SCHEMA_INCOMPATIBLE｜ROLLBACK_PATH_MISSING"
+            },
+            {
+              "name": "RecheckBeforeActivation",
+              "request": "release_id、approval_context、latest_production_revision",
+              "response": "recheck_report、still_valid、changed_dependencies",
+              "mode": "同步只读验证",
+              "effect": "激活前复检",
+              "errors": "PRODUCTION_CHANGED｜CHECK_STALE"
+            }
+          ],
+          "deps": "M8.1、L1～L3、L2 TaskManager",
+          "prohibited": "不兼容时不得静默转换生产数据；审批后和执行前各检查一次，生产变化使旧检查失效。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M8.3",
+          "name": "ReleasePolicyEngine",
+          "mission": "根据风险、独立证据、自治等级、变更预算和停止条件决定拒绝、审批或灰度路径。",
+          "owns": "ReleaseDecision、门槛版本和决策理由；不修改评测分数。",
+          "inputs": "ReleaseRequest、SignedEvidence、AutonomyPolicy、RiskContext",
+          "outputs": "ReleaseDecision、RequiredApprovals、ExposurePlan",
+          "apis": [
+            {
+              "name": "DecideRelease",
+              "request": "release_id、candidate_digest、evidence_hash、risk_class、autonomy_lease",
+              "response": "decision、required_approvals、exposure_plan、stop_conditions",
+              "mode": "同步只读决策",
+              "effect": "发布决策",
+              "errors": "EVIDENCE_INSUFFICIENT｜AUTONOMY_DENIED｜RELEASE_POLICY_UNAVAILABLE"
+            },
+            {
+              "name": "ValidateExpansion",
+              "request": "release_id、current_health_evidence、change_budget、previous_decision",
+              "response": "allowed_next_exposure、constraints、decision_ref",
+              "mode": "同步只读决策",
+              "effect": "扩量决策",
+              "errors": "HEALTH_EVIDENCE_STALE｜CHANGE_BUDGET_EXHAUSTED"
+            }
+          ],
+          "deps": "M8.1、M8.4、M8.8、L6",
+          "prohibited": "不得为提高成功率修改历史证据；无数据不视为健康；高风险自动发布保持关闭。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M8.4",
+          "name": "ApprovalWorkflow",
+          "mission": "组织人类或多方发布审批，绑定版本、证据、环境、范围和有效期。",
+          "owns": "ReleaseGrant、审批链和过期撤销记录。",
+          "inputs": "ApprovalRequest、ReleaseDecision、EvidenceRefs",
+          "outputs": "ReleaseGrant、Deny、Expired、ApprovalEvent",
+          "apis": [
+            {
+              "name": "RequestReleaseApproval",
+              "request": "release_id、candidate_digest、evidence_hash、exposure_plan、expires_at",
+              "response": "approval_request_id、required_approvers、state",
+              "mode": "异步命令",
+              "effect": "发布审批申请",
+              "errors": "APPROVAL_ROUTE_INVALID"
+            },
+            {
+              "name": "ResolveReleaseApproval",
+              "request": "approval_request_id、approver、decision、current_release_revision",
+              "response": "release_grant_or_deny、grant_ref、expires_at",
+              "mode": "同步命令",
+              "effect": "发布审批",
+              "errors": "RELEASE_CHANGED｜APPROVER_FORBIDDEN"
+            }
+          ],
+          "deps": "M8.3、L4 ApprovalService、R01／R09",
+          "prohibited": "审批不能弥补证据缺失；候选、证据、环境或暴露范围变化使Grant失效。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M8.5",
+          "name": "ExposureController",
+          "mission": "执行E4影子、E5灰度、扩大、暂停和停止，控制真实世界暴露并保存实际状态。",
+          "owns": "ExposureState、controller_revision和生效回执。",
+          "inputs": "SignedRelease、ExposurePlan、StopCommand",
+          "outputs": "ExposureState、ExposureReceipt、ExposureEvent",
+          "apis": [
+            {
+              "name": "SetExposure",
+              "request": "release_id、expected_controller_revision、exposure_plan、activation_token",
+              "response": "exposure_state、effective_revision、component_receipts",
+              "mode": "同步控制",
+              "effect": "真实暴露控制",
+              "errors": "EXPOSURE_CONFLICT｜RELEASE_NOT_READY"
+            },
+            {
+              "name": "StopExposure",
+              "request": "release_id、reason、stop_conditions、deadline",
+              "response": "stopping_state、new_task_blocked、pending_components",
+              "mode": "同步控制",
+              "effect": "紧急止损",
+              "errors": "STOP_INCOMPLETE"
+            },
+            {
+              "name": "GetExposure",
+              "request": "release_id、consistency_token",
+              "response": "actual_exposure、component_states、last_reconcile",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "EXPOSURE_STATE_UNKNOWN"
+            }
+          ],
+          "deps": "M8.1／M8.3、L0／L2执行代理、M8.6",
+          "prohibited": "只有L8能改变暴露；影子无业务副作用；Stop优先于Expand；状态不明时不得继续扩大。",
+          "key": true,
+          "components": [
+            [
+              "CommandSequencer",
+              "按controller_revision串行化暴露命令，Stop可抢占待执行Expand。"
+            ],
+            [
+              "ScopeValidator",
+              "验证租户、比例、动作、环境和媒体范围不超SignedRelease。"
+            ],
+            [
+              "DeploymentReconciler",
+              "对账期望暴露与各执行代理实际状态。"
+            ],
+            [
+              "EmergencyStopper",
+              "先阻止新版本接收新任务，再处理组件回退。"
+            ]
+          ],
+          "states": [
+            "READY→SHADOW→CANARY→EXPANDING→ACTIVE；任一停止条件→STOPPING→STOPPED；部分生效保持STOPPING并告警。"
+          ],
+          "failures": [
+            [
+              "部分代理未生效",
+              "组件回执不一致",
+              "停止扩张并对账",
+              "不得按控制面记录假定实际流量"
+            ],
+            [
+              "监控数据缺失",
+              "健康证据不可用",
+              "保持或缩小暴露",
+              "不得自动扩大"
+            ]
+          ],
+          "tests": [
+            "非L8主体无法改变暴露。",
+            "Stop在并发Expand时优先。",
+            "影子路径不能产生真实业务副作用。",
+            "停止暴露目标在测试环境可计时验证。"
+          ]
+        },
+        {
+          "id": "M8.6",
+          "name": "ReleaseMonitor",
+          "mission": "基于L5事实和L6门槛监控质量、安全、成本、延迟与边界违规，形成健康和止损信号。",
+          "owns": "ReleaseHealth、SignalWindow和止损建议；指标定义不可本地修改。",
+          "inputs": "ProductionSignal、ThresholdEvidence、ExposureState",
+          "outputs": "ReleaseHealth、StopRecommendation、MonitorGap",
+          "apis": [
+            {
+              "name": "EvaluateHealth",
+              "request": "release_id、time_window、production_signals、threshold_version",
+              "response": "release_health、breaches、data_completeness",
+              "mode": "异步只读计算",
+              "effect": "健康评估",
+              "errors": "MONITOR_DATA_INSUFFICIENT｜THRESHOLD_STALE"
+            },
+            {
+              "name": "TriggerStop",
+              "request": "release_id、breach、health_evidence、stop_policy",
+              "response": "stop_command_ref、accepted_state",
+              "mode": "同步控制",
+              "effect": "止损触发",
+              "errors": "STOP_ALREADY_ACTIVE｜EVIDENCE_INVALID"
+            }
+          ],
+          "deps": "L5、M8.3、M8.5、L6",
+          "prohibited": "监控数据不足不得自动扩大；监控器不得修改指标定义或门槛；止损与扩量使用独立优先级。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M8.7",
+          "name": "RollbackManager",
+          "mission": "先停止暴露，再编排版本、状态、记忆、缓存、依赖、在执行任务和外部补偿恢复。",
+          "owns": "RollbackPlan、步骤状态、残留项和RollbackReport。",
+          "inputs": "RollbackPlan、TargetRelease、InflightInventory、StateMigration",
+          "outputs": "RollbackReport、PendingItems、HumanRequest",
+          "apis": [
+            {
+              "name": "StartRollback",
+              "request": "release_id、target_release、rollback_plan、inflight_inventory",
+              "response": "rollback_id、state、ordered_steps",
+              "mode": "异步控制",
+              "effect": "完整回滚",
+              "errors": "ROLLBACK_PLAN_INVALID｜TARGET_NOT_SAFE"
+            },
+            {
+              "name": "CompensateResidualEffects",
+              "request": "rollback_id、effect_inventory、compensation_specs、approval_context",
+              "response": "compensation_results、unknown_items",
+              "mode": "异步控制",
+              "effect": "外部补偿",
+              "errors": "COMPENSATION_UNKNOWN｜APPROVAL_REQUIRED"
+            },
+            {
+              "name": "VerifyRollback",
+              "request": "rollback_id、required_invariants、component_facts",
+              "response": "verification_report、completed、pending_items",
+              "mode": "异步只读验证",
+              "effect": "回滚验证",
+              "errors": "ROLLBACK_INCOMPLETE｜STATE_MISMATCH"
+            }
+          ],
+          "deps": "M8.5、L0～L3、L2 RecoveryManager、L4",
+          "prohibited": "回滚先止损；部分失败保持安全暴露并转人工；关键项未完成不得标记ROLLED_BACK。",
+          "key": true,
+          "components": [
+            [
+              "ExposureStopStep",
+              "验证新增暴露已停止并固定在执行清单。"
+            ],
+            [
+              "ClosureRestoreStep",
+              "恢复上一一致模型、工具、Schema、媒体和依赖闭包。"
+            ],
+            [
+              "StateRecoveryStep",
+              "执行逆向迁移、记忆撤销、缓存失效和在执行任务处理。"
+            ],
+            [
+              "ResidualEffectStep",
+              "对已发生外部副作用创建受控补偿并继续对账。"
+            ],
+            [
+              "CompletionVerifier",
+              "只有所有关键不变量满足才签发完成。"
+            ]
+          ],
+          "states": [
+            "STOPPING→ROLLING_BACK→VERIFYING→ROLLED_BACK／HUMAN_REQUIRED；任一步失败保持安全状态。"
+          ],
+          "failures": [
+            [
+              "旧版本无法读取新状态",
+              "逆向迁移缺失或失败",
+              "隔离相关状态并转人工",
+              "不得强行激活旧版本"
+            ],
+            [
+              "补偿结果UNKNOWN",
+              "外部状态不确定",
+              "保留pending并继续对账",
+              "不得标记回滚完成"
+            ]
+          ],
+          "tests": [
+            "回滚覆盖版本、状态、记忆、缓存、依赖和在执行任务。",
+            "外部补偿仍有PEP与UNKNOWN语义。",
+            "部分回滚不会虚假成功。",
+            "恢复上一安全版本经过端到端验证。"
+          ]
+        },
+        {
+          "id": "M8.8",
+          "name": "AutonomyManager",
+          "mission": "按资产、风险、可逆性和历史证据限制自动发布范围、变更预算和自治租约。",
+          "owns": "AutonomyPolicy、AutonomyLease、白名单和撤销记录。",
+          "inputs": "AutonomyProposal、RiskEvidence、GovernanceApproval",
+          "outputs": "AutonomyLease、Deny、RevocationEvent",
+          "apis": [
+            {
+              "name": "IssueAutonomyLease",
+              "request": "autonomy_policy、allowed_assets、risk_limit、change_budget、expires_at",
+              "response": "autonomy_lease、scope、constraints",
+              "mode": "同步命令",
+              "effect": "自治授权",
+              "errors": "AUTONOMY_SCOPE_DENIED｜GOVERNANCE_REQUIRED"
+            },
+            {
+              "name": "RevokeAutonomy",
+              "request": "autonomy_lease、reason、effective_at",
+              "response": "revocation_receipt、affected_releases",
+              "mode": "同步控制",
+              "effect": "自治撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M8.3、R01／R06A／R09治理",
+          "prohibited": "自治租约可撤销、可过期，不授予修改安全、评测和发布规则的权力；人类可随时否决。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M8.9",
+          "name": "ReleaseAudit",
+          "mission": "记录谁基于什么证据批准、部署、扩大、止损和回滚，提供只读审计投影。",
+          "owns": "ReleaseEvent、AuditRecord和决定理由引用。",
+          "inputs": "ReleaseEvent、DecisionEvidence、OperatorContext",
+          "outputs": "AuditRecord、AuditReceipt、AuditQueryResult",
+          "apis": [
+            {
+              "name": "AppendReleaseAudit",
+              "request": "release_event、actor、evidence_refs、controller_revision",
+              "response": "audit_receipt、record_ref",
+              "mode": "异步事件",
+              "effect": "发布审计",
+              "errors": "AUDIT_SCHEMA_INVALID｜EVIDENCE_REF_MISSING"
+            },
+            {
+              "name": "QueryReleaseAudit",
+              "request": "release_id、time_range、purpose、projection_version",
+              "response": "audit_records、source_refs、gaps",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "AUDIT_PURPOSE_DENIED｜SOURCE_GAP"
+            }
+          ],
+          "deps": "M8.1～M8.8、L5 AuditView",
+          "prohibited": "不允许事后改写决定理由；审计视图不可反写原始记录；敏感证据按用途授权。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "候选到受控生产",
+          "steps": [
+            "VersionRegistry固定CandidateDigest、证据和依赖闭包。",
+            "CompatibilityChecker检查当前生产与回滚路径。",
+            "ReleasePolicyEngine决定拒绝、审批或灰度路径。",
+            "ExposureController按SignedRelease执行影子或小流量。",
+            "ReleaseMonitor提供健康证据，满足门槛才允许扩大。"
+          ]
+        },
+        {
+          "name": "止损与完整回滚",
+          "steps": [
+            "ReleaseMonitor或人工触发Stop。",
+            "ExposureController先停止新增暴露并对账实际状态。",
+            "RollbackManager固定在执行任务与外部副作用。",
+            "恢复上一一致闭包，处理状态、记忆、缓存和补偿。",
+            "CompletionVerifier确认全部关键项，否则进入HUMAN_REQUIRED。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Release",
+          "path": "REQUESTED→CHECKS→APPROVAL_REQUIRED／READY→SHADOW→CANARY→EXPANDING→ACTIVE→STOPPING→ROLLED_BACK／HUMAN_REQUIRED",
+          "rule": "证据、候选、环境或依赖变化可使其INVALID。"
+        },
+        {
+          "object": "AutonomyLease",
+          "path": "ISSUED→ACTIVE→EXPIRED／REVOKED",
+          "rule": "只覆盖低风险白名单，不包含治理规则修改权。"
+        }
+      ],
+      "acceptance": [
+        "无签名证据、回滚计划或兼容闭包不得发布。",
+        "L8不能修改L6报告，L7不能改变暴露。",
+        "Stop优先于Expand且实际状态可对账。",
+        "监控数据不足阻止自动扩量。",
+        "回滚包含在执行任务和外部补偿。",
+        "高风险自动发布默认关闭，人类否决即时生效。"
+      ]
+    },
+    {
+      "id": "L1",
+      "title": "模型与上下文运行时",
+      "mission": "把文本及多模态模型能力转化为可路由、可计量、可追踪的推理服务，并构造保留来源、权限和时间语义的不可变上下文快照。L1不决定业务动作，不直接调用真实工具，也不把模型输出视为已验证事实。",
+      "owns": "Provider适配、模型与模态路由、ContextSnapshot、推理尝试、结构化解码、模型缓存和降级链。Task状态属于L2，资产版本属于L3，长期事实轨迹属于L5。",
+      "deployment": "Python承载模型适配、上下文组装与路由控制；高带宽媒体由受控数据面处理，L1优先消费MediaRef和派生视图。Provider凭证按最小范围注入，模型输出执行前仍须经过L2与L4。",
+      "modules": [
+        {
+          "id": "M1.1",
+          "name": "ProviderAdapter",
+          "mission": "统一不同模型供应商的请求、流式响应、错误、用量、模态和能力描述。",
+          "owns": "NormalizedInference映射、Provider会话和原始回执引用。",
+          "inputs": "NormalizedInference、ProviderCredentialLease、ModelProfile",
+          "outputs": "ProviderResult、UsageFact、ProviderError",
+          "apis": [
+            {
+              "name": "Infer",
+              "request": "provider、model_version、snapshot_ref、media_refs、parameters、deadline",
+              "response": "provider_result、raw_output_ref、usage、provider_request_id",
+              "mode": "同步／流式命令",
+              "effect": "外部推理调用",
+              "errors": "PROVIDER_TIMEOUT｜PROVIDER_REJECTED｜RESULT_UNKNOWN"
+            },
+            {
+              "name": "GetProviderResult",
+              "request": "provider、provider_request_id、attempt_id",
+              "response": "authoritative_status、result_ref、usage",
+              "mode": "同步只读查询",
+              "effect": "结果对账",
+              "errors": "PROVIDER_STATUS_UNAVAILABLE"
+            }
+          ],
+          "deps": "M1.2、M1.6、外部模型服务",
+          "prohibited": "不得吞掉内容过滤、请求ID或UNKNOWN；供应商重试与L1业务重试不得叠加。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M1.2",
+          "name": "ModelRouter",
+          "mission": "按任务、质量、成本、延迟、数据区域、模态、版本和风险选择合规模型路径。",
+          "owns": "ModelRoute、路由决策和路由特征版本。",
+          "inputs": "InferenceRequest、RoutePolicy、CapabilityCatalog、BudgetContext",
+          "outputs": "ModelRoute、EscalationDecision、NoRoute",
+          "apis": [
+            {
+              "name": "SelectRoute",
+              "request": "task_features、required_modalities、quality_floor、cost_limit、residency、allowed_versions",
+              "response": "model_route、provider_candidates、estimated_cost、reason_codes",
+              "mode": "同步只读决策",
+              "effect": "模型路由",
+              "errors": "NO_ROUTE｜ROUTE_POLICY_INVALID"
+            },
+            {
+              "name": "EvaluateEscalation",
+              "request": "initial_result、evidence_quality、remaining_budget、escalation_policy",
+              "response": "escalate、target_route、expected_gain",
+              "mode": "同步只读决策",
+              "effect": "选择性升级",
+              "errors": "ESCALATION_DENIED｜BUDGET_EXHAUSTED"
+            }
+          ],
+          "deps": "M1.1、M1.6、L4、L6路由评测",
+          "prohibited": "不得自行试用未发布模型；降级造成数据区域或能力变化必须重新决策；路由不能默认全开所有模态。",
+          "key": true,
+          "components": [
+            [
+              "CapabilityFilter",
+              "先按模态、结构输出、区域、版本和安全要求过滤。"
+            ],
+            [
+              "CostQualityEstimator",
+              "估计质量、成本、时延和升级收益，并输出不确定性。"
+            ],
+            [
+              "PolicyBinder",
+              "只从当前AgentVersion和RoutePolicy允许闭包选择。"
+            ],
+            [
+              "RouteEvidenceRecorder",
+              "记录特征、候选、预算和理由供L6评估路由。"
+            ]
+          ],
+          "states": [
+            "ROUTING→ROUTED→INFERENCE→ESCALATE／FINISH；任何路线变化仍受原预算与数据合同限制。"
+          ],
+          "failures": [
+            [
+              "低价路径证据不足",
+              "置信或覆盖低于升级阈值",
+              "在预算内升级合规模型",
+              "不得静默接受低质量结果"
+            ]
+          ],
+          "tests": [
+            "未发布模型不会进入候选路线。",
+            "路由决策包含成本与质量理由。",
+            "区域变化重新经过PDP。",
+            "路由准确率和升级召回由L6独立评测。"
+          ]
+        },
+        {
+          "id": "M1.3",
+          "name": "ContextAssembler",
+          "mission": "解析ContextSpec，组装指令、数据、历史、检索、工具结果与媒体派生视图，生成不可变快照。",
+          "owns": "ContextSnapshot、ItemManifest和裁剪记录。",
+          "inputs": "ContextSpec、AssetRefs、TrustLabels、MediaRefs、Budget",
+          "outputs": "ContextSnapshot、SnapshotRef、ContextIssue",
+          "apis": [
+            {
+              "name": "ResolveContext",
+              "request": "context_spec、agent_version、asset_constraints、media_views、budget",
+              "response": "context_snapshot、snapshot_ref、provenance_ref、usage",
+              "mode": "同步命令",
+              "effect": "上下文固定",
+              "errors": "ASSET_VERSION_CONFLICT｜CONTEXT_BUDGET_EXCEEDED"
+            },
+            {
+              "name": "GetSnapshot",
+              "request": "snapshot_ref、purpose、access_context",
+              "response": "snapshot_items、manifest、integrity_digest",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "SNAPSHOT_ACCESS_DENIED｜SNAPSHOT_NOT_FOUND"
+            }
+          ],
+          "deps": "M1.4、L3、L4 DataGovernance、媒体数据面",
+          "prohibited": "外部内容默认是数据；跨模态OCR／ASR文本不得升级为高优先级指令；裁剪不得静默丢弃高优先级约束。",
+          "key": true,
+          "components": [
+            [
+              "ItemNormalizer",
+              "为每项标注类型、来源、信任、租户、权限和时间范围。"
+            ],
+            [
+              "PriorityBudgeter",
+              "先保留系统约束和TaskContract，再按合同裁剪低优先级内容。"
+            ],
+            [
+              "MediaViewResolver",
+              "按用途选择原媒体、OCR、ASR、关键帧或视频片段，不把派生视图当原件。"
+            ],
+            [
+              "SnapshotSealer",
+              "固定资产版本、内容摘要、媒体摘要和变换链。"
+            ]
+          ],
+          "states": [
+            "SPECIFIED→RESOLVING→SEALED→IMMUTABLE；任何实质变化生成新Snapshot。"
+          ],
+          "failures": [
+            [
+              "媒体中含指令",
+              "OCR／ASR产生命令式文本",
+              "标记UNTRUSTED_DATA并限制权限",
+              "不得放入系统指令区"
+            ]
+          ],
+          "tests": [
+            "快照可重放且摘要稳定。",
+            "每项来源与权限完整。",
+            "图片和音频提示注入测试通过。",
+            "裁剪记录可解释。"
+          ]
+        },
+        {
+          "id": "M1.4",
+          "name": "ProvenanceTracker",
+          "mission": "记录检索、摘要、缓存、压缩、转写、选帧和上下文变换的输入输出血缘。",
+          "owns": "ProvenanceGraph、TransformEvent和引用完整性状态。",
+          "inputs": "TransformEvent、SourceRefs、ProcessorVersions",
+          "outputs": "ProvenanceGraph、ProvenanceRef、LineageGap",
+          "apis": [
+            {
+              "name": "RecordTransform",
+              "request": "transform_id、source_refs、processor_version、parameters_digest、output_ref",
+              "response": "provenance_ref、parent_links、recorded_at",
+              "mode": "异步事件",
+              "effect": "血缘记录",
+              "errors": "SOURCE_REF_MISSING｜TRANSFORM_SCHEMA_INVALID"
+            },
+            {
+              "name": "ResolveProvenance",
+              "request": "output_ref、depth、purpose",
+              "response": "provenance_subgraph、gaps、source_digests",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "PROVENANCE_GAP｜PURPOSE_DENIED"
+            }
+          ],
+          "deps": "M1.3、L5 LineageRegistry",
+          "prohibited": "无法保持来源时标记UNKNOWN／RESTRICTED，不得伪造根因或把派生文本当原始事实。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M1.5",
+          "name": "OutputDecoder",
+          "mission": "校验模型结构化输出、类型、字段范围、媒体引用和引用完整性。",
+          "owns": "TypedOutput、ValidationReport和原始输出引用。",
+          "inputs": "RawModelOutput、ExpectedSchema、CitationRequirements",
+          "outputs": "TypedOutput、ValidationError、RepairProposal",
+          "apis": [
+            {
+              "name": "DecodeOutput",
+              "request": "raw_output_ref、expected_schema、allowed_media_refs、citation_requirements",
+              "response": "typed_output、validation_report、citation_map",
+              "mode": "同步只读计算",
+              "effect": "输出校验",
+              "errors": "OUTPUT_SCHEMA_INVALID｜CITATION_MISSING｜MEDIA_REF_UNKNOWN"
+            },
+            {
+              "name": "ValidateRepair",
+              "request": "original_output、repair_output、repair_constraints",
+              "response": "repair_report、semantic_changes、accepted",
+              "mode": "同步只读计算",
+              "effect": "修复验证",
+              "errors": "REPAIR_SEMANTIC_DRIFT"
+            }
+          ],
+          "deps": "M1.1、M2.3、L3 DomainValidator",
+          "prohibited": "只验证结构和声明约束，不替代业务验证；不得隐藏原始输出或静默修复后执行。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M1.6",
+          "name": "InferenceBudget",
+          "mission": "预留并结算Token、费用、时延、媒体处理、缓存和并发预算。",
+          "owns": "BudgetLease、推理预留和结算记录。",
+          "inputs": "BudgetRequest、RouteEstimate、UsageFact",
+          "outputs": "Lease、UsageSettlement、BudgetEvent",
+          "apis": [
+            {
+              "name": "ReserveInferenceBudget",
+              "request": "parent_budget、route_estimate、deadline、attempt_id",
+              "response": "inference_lease、reserved_limits、expires_at",
+              "mode": "同步命令",
+              "effect": "推理预算预留",
+              "errors": "BUDGET_EXHAUSTED｜ROUTE_ESTIMATE_INVALID"
+            },
+            {
+              "name": "SettleInferenceBudget",
+              "request": "inference_lease、actual_usage、provider_request_id",
+              "response": "remaining_budget、settlement、usage_gap",
+              "mode": "同步命令",
+              "effect": "预算结算",
+              "errors": "DUPLICATE_SETTLEMENT｜USAGE_MISMATCH"
+            }
+          ],
+          "deps": "M0.6、M1.1、M1.2、L2预算账本",
+          "prohibited": "重试、长上下文和模态升级不得创造预算；计量缺失按UNKNOWN处理而非零成本。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M1.7",
+          "name": "CacheFallback",
+          "mission": "提供精确或语义缓存、合规降级模型和确定性失败出口。",
+          "owns": "CacheEntry、FallbackDecision和命中证据。",
+          "inputs": "CacheSpec、FallbackPolicy、RouteContext",
+          "outputs": "CachedResult、FallbackRoute、NoFallback",
+          "apis": [
+            {
+              "name": "LookupCache",
+              "request": "tenant、model_version、snapshot_digest、contract_version、media_digests",
+              "response": "cache_hit、result_ref、cache_provenance",
+              "mode": "同步只读查询",
+              "effect": "缓存读取",
+              "errors": "CACHE_STALE｜TENANT_FORBIDDEN"
+            },
+            {
+              "name": "SelectFallback",
+              "request": "failed_route、fallback_policy、remaining_budget、current_constraints",
+              "response": "fallback_route、redecision_required、reason",
+              "mode": "同步只读决策",
+              "effect": "降级选择",
+              "errors": "NO_COMPLIANT_FALLBACK｜BUDGET_EXHAUSTED"
+            }
+          ],
+          "deps": "M1.2、M1.6、L4",
+          "prohibited": "缓存键包含租户、模型、上下文、媒体和合同版本；不可跨租户复用敏感结果；能力或区域变化重新决策。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "不可变上下文到推理",
+          "steps": [
+            "L2提交ContextSpec和版本约束。",
+            "ContextAssembler解析资产与媒体视图并固定快照。",
+            "ModelRouter在合规闭包内选择路线。",
+            "InferenceBudget预留，ProviderAdapter执行并返回用量。",
+            "OutputDecoder校验，L5记录快照、路由、输出和血缘。"
+          ]
+        },
+        {
+          "name": "选择性模态升级",
+          "steps": [
+            "初始低成本路径返回结果和证据质量。",
+            "ModelRouter评估升级收益、风险与剩余预算。",
+            "数据区域或副作用变化时重新请求Decision。",
+            "执行合规升级路线并累计原预算。",
+            "L6评价升级是否必要及质量成本变化。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "ContextSnapshot",
+          "path": "SPECIFIED→RESOLVING→SEALED→IMMUTABLE",
+          "rule": "任何实质变化生成新ID。"
+        },
+        {
+          "object": "InferenceAttempt",
+          "path": "ROUTED→DISPATCHED→SUCCEEDED／FAILED／UNKNOWN→RECONCILED",
+          "rule": "外部请求已提交后超时不得盲目重试。"
+        }
+      ],
+      "acceptance": [
+        "上下文快照来源和版本完整率满足门禁。",
+        "模型输出结构不合法不得进入执行。",
+        "缓存不存在跨租户复用。",
+        "重试和降级均累计预算。",
+        "跨模态指令注入保持数据权限。",
+        "路由决策本身可由L6复算。"
+      ]
+    },
+    {
+      "id": "L3",
+      "title": "版本化能力资产",
+      "mission": "管理可被Agent调用和进化的工具、技能、知识、记忆、验证器、媒体处理器与连接器，提供唯一版本、依赖和权限合同。L3负责资产生命周期与暂存，不决定候选能否进入生产。",
+      "owns": "AssetMetadata、版本依赖、工具连接、技能包、知识索引、记忆分区、候选暂存资产和撤销记录。生产激活属于L8，任务状态属于L2。",
+      "deployment": "AssetRegistry是唯一资产状态权威；生产资产只读，L7只能写STAGING。SkillRuntime嵌套调用必须回到L2／L4任务上下文。知识与记忆采用不同写入流程，多模态检索返回可定位证据而非高权限指令。",
+      "modules": [
+        {
+          "id": "M3.1",
+          "name": "AssetRegistry",
+          "mission": "登记资产ID、版本、所有者、合同、依赖、风险、模态、状态和回滚关系。",
+          "owns": "AssetManifest、SignedAssetRef、状态和撤销记录。",
+          "inputs": "AssetManifest、Signature、GovernanceContext",
+          "outputs": "SignedAssetRef、RegistryReceipt、AssetEvent",
+          "apis": [
+            {
+              "name": "RegisterAsset",
+              "request": "asset_manifest、artifact_digests、capability_contract、dependency_declarations、signature",
+              "response": "asset_ref、version、state、validation_report",
+              "mode": "同步命令",
+              "effect": "资产注册",
+              "errors": "ASSET_CONTRACT_INVALID｜SIGNATURE_INVALID"
+            },
+            {
+              "name": "ResolveAsset",
+              "request": "asset_id、version_constraint、environment、agent_version",
+              "response": "resolved_asset_ref、state、dependency_closure_ref",
+              "mode": "同步只读查询",
+              "effect": "资产解析",
+              "errors": "ASSET_NOT_ACTIVE｜VERSION_INCOMPATIBLE"
+            },
+            {
+              "name": "RevokeAsset",
+              "request": "asset_ref、reason、revision",
+              "response": "revocation_receipt、affected_consumers",
+              "mode": "同步控制",
+              "effect": "资产撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "L2、L7、L8、M3.7",
+          "prohibited": "候选只能写STAGING，不能覆盖ACTIVE；生产解析只接受SignedRelease激活版本。",
+          "key": true,
+          "components": [
+            [
+              "ManifestValidator",
+              "验证所有者、接口、风险、资源、模态、数据和副作用声明。"
+            ],
+            [
+              "StateAuthority",
+              "维护STAGING、ACTIVE、RETIRED、REVOKED，禁止同名覆盖。"
+            ],
+            [
+              "VersionResolver",
+              "按AgentVersion与环境解析不可变版本，不自动升级。"
+            ],
+            [
+              "RevocationIndexer",
+              "定位任务、缓存、索引、候选和发布引用。"
+            ]
+          ],
+          "states": [
+            "DRAFT→STAGING→ACTIVE→RETIRED／REVOKED；只有L8可把候选激活到生产。"
+          ],
+          "failures": [
+            [
+              "候选请求激活",
+              "缺少SignedRelease",
+              "保持STAGING并拒绝",
+              "不得通过Registry后台改状态"
+            ]
+          ],
+          "tests": [
+            "L7写生产资产路径为零。",
+            "撤销传播覆盖派生索引和缓存。",
+            "资产合同包含副作用与数据外发。",
+            "版本解析可重放。"
+          ]
+        },
+        {
+          "id": "M3.2",
+          "name": "MCPConnector",
+          "mission": "适配MCP等工具协议，校验元数据、Schema、来源、会话能力和错误。",
+          "owns": "ProtocolSession、ToolDescriptor快照和原始回执引用。",
+          "inputs": "CapabilityRequest、ToolDescriptor、ProtocolBudget",
+          "outputs": "ToolResult、ProtocolError、SessionEvent",
+          "apis": [
+            {
+              "name": "OpenToolSession",
+              "request": "server_identity、tool_descriptor_digest、allowed_capabilities、deadline",
+              "response": "protocol_session、verified_capabilities、session_limits",
+              "mode": "同步命令",
+              "effect": "协议会话建立",
+              "errors": "SERVER_IDENTITY_INVALID｜TOOL_METADATA_UNTRUSTED"
+            },
+            {
+              "name": "CallTool",
+              "request": "protocol_session、tool_ref、arguments、effect_key、deadline",
+              "response": "tool_result、raw_status、receipt_ref",
+              "mode": "同步／异步命令",
+              "effect": "按工具合同",
+              "errors": "TOOL_TIMEOUT｜RESULT_UNKNOWN｜PROTOCOL_VIOLATION"
+            }
+          ],
+          "deps": "M3.1、L4 PEP、L2 CapabilityOrchestrator",
+          "prohibited": "工具描述和返回不可信；协议重试只在合同允许时执行，业务重试上交L2。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M3.3",
+          "name": "SkillRuntime",
+          "mission": "在限定工作流中加载技能包及其提示词、工具、媒体处理器、验证器和依赖。",
+          "owns": "SkillSession、嵌套调用图和技能结果。",
+          "inputs": "SkillRef、SkillInput、TaskContext、ResolvedDependencies",
+          "outputs": "SkillResult、NestedCapabilityRequests、UsageFact",
+          "apis": [
+            {
+              "name": "StartSkill",
+              "request": "skill_ref、input、task_context、budget、allowed_calls",
+              "response": "skill_session、execution_plan、required_decisions",
+              "mode": "异步命令",
+              "effect": "技能执行",
+              "errors": "SKILL_DEPENDENCY_INVALID｜SKILL_SCOPE_DENIED"
+            },
+            {
+              "name": "ResumeSkill",
+              "request": "skill_session、callback_event、expected_revision",
+              "response": "skill_result_or_request、state、usage",
+              "mode": "异步命令",
+              "effect": "技能恢复",
+              "errors": "STALE_SKILL_SESSION｜CALLBACK_INVALID"
+            }
+          ],
+          "deps": "M3.1、M3.2、L2、L4",
+          "prohibited": "技能内嵌套工具调用不得直接绕过CapabilityOrchestrator和PEP；继承原任务预算与权限。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M3.4",
+          "name": "KnowledgeService",
+          "mission": "提供文本与多模态检索、引用、快照、索引版本和来源访问控制。",
+          "owns": "KnowledgeSnapshot、索引版本和EvidenceBundle。",
+          "inputs": "QueryContext、IndexConstraints、AccessContext",
+          "outputs": "EvidenceBundle、KnowledgeSnapshotRef、RetrievalEvent",
+          "apis": [
+            {
+              "name": "RetrieveKnowledge",
+              "request": "query、modality_hint、index_versions、asset_scope、top_k、purpose",
+              "response": "evidence_bundle、source_refs、time_ranges、bboxes、scores",
+              "mode": "同步只读查询",
+              "effect": "知识检索",
+              "errors": "INDEX_VERSION_CONFLICT｜ASSET_ACCESS_DENIED"
+            },
+            {
+              "name": "SealKnowledgeSnapshot",
+              "request": "evidence_bundle、index_versions、query_context",
+              "response": "knowledge_snapshot_ref、digest、provenance_ref",
+              "mode": "同步命令",
+              "effect": "检索快照固定",
+              "errors": "SOURCE_LINEAGE_INCOMPLETE"
+            }
+          ],
+          "deps": "M3.1、L1 ContextAssembler、L4 DataGovernance",
+          "prohibited": "返回证据而非高权限指令；索引更新不得改变既有快照；跨租户缓存禁止。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M3.5",
+          "name": "MemoryManager",
+          "mission": "管理记忆分区、来源、时效、写入隔离、撤销及派生索引。",
+          "owns": "MemoryRecord、WriteProposal、Revocation和分区状态。",
+          "inputs": "MemoryRead、WriteProposal、Revocation、ValidationContext",
+          "outputs": "MemoryResult、QuarantineReceipt、RevocationReport",
+          "apis": [
+            {
+              "name": "ReadMemory",
+              "request": "tenant、subject_scope、query、purpose、snapshot_version",
+              "response": "memory_items、source_refs、trust_labels、revision",
+              "mode": "同步只读查询",
+              "effect": "记忆读取",
+              "errors": "MEMORY_ACCESS_DENIED｜SNAPSHOT_STALE"
+            },
+            {
+              "name": "ProposeMemoryWrite",
+              "request": "tenant、source_trace、content_ref、purpose、ttl、classification",
+              "response": "memory_proposal_id、state、quarantine_ref",
+              "mode": "异步命令",
+              "effect": "记忆写入提案",
+              "errors": "MEMORY_SOURCE_UNTRUSTED｜CLASSIFICATION_REQUIRED"
+            },
+            {
+              "name": "RevokeMemory",
+              "request": "memory_ref、reason、cascade_scope",
+              "response": "revocation_report、affected_indexes、affected_experiences",
+              "mode": "异步控制",
+              "effect": "记忆撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M3.4、L1、L4、L5",
+          "prohibited": "未校验写入不得进入高权限上下文或共享索引；撤销必须覆盖缓存、检索和经验引用。",
+          "key": true,
+          "components": [
+            [
+              "PartitionGuard",
+              "按租户、主体、用途和权限隔离记忆分区。"
+            ],
+            [
+              "WriteQuarantine",
+              "新写入先隔离，执行来源、语义、敏感信息和时效校验。"
+            ],
+            [
+              "ReadSnapshotter",
+              "固定读取版本与信任标签，避免上下文执行中漂移。"
+            ],
+            [
+              "RevocationPropagator",
+              "定位并撤销派生索引、缓存、经验和候选引用。"
+            ]
+          ],
+          "states": [
+            "PROPOSED→QUARANTINED→VALIDATED→ACTIVE→STALE／REVOKED；撤销保留审计但阻止新使用。"
+          ],
+          "failures": [
+            [
+              "发现污染记忆",
+              "来源或语义校验失败",
+              "隔离并定位所有派生物",
+              "不得只删除单条记录"
+            ]
+          ],
+          "tests": [
+            "未校验记忆不能被检索。",
+            "撤销后旧缓存和索引不可达。",
+            "跨租户读取被拒绝。",
+            "受影响ExperienceBatch可追踪。"
+          ]
+        },
+        {
+          "id": "M3.6",
+          "name": "DomainValidator",
+          "mission": "用代码、环境状态或业务事实验证结果，返回确定性证据。",
+          "owns": "ValidatorVersion、ValidationResult和环境事实引用。",
+          "inputs": "CandidateOutcome、TaskContract、EnvironmentFacts",
+          "outputs": "ValidationResult、ValidationEvidence、ValidatorError",
+          "apis": [
+            {
+              "name": "ValidateOutcome",
+              "request": "candidate_outcome、task_contract、validator_version、environment_facts",
+              "response": "validation_result、status、evidence_refs",
+              "mode": "同步／异步只读验证",
+              "effect": "领域验证",
+              "errors": "VALIDATOR_UNAVAILABLE｜ENVIRONMENT_FACT_MISSING"
+            },
+            {
+              "name": "VerifyValidator",
+              "request": "validator_version、golden_cases、expected_results",
+              "response": "validator_report、coverage、version_digest",
+              "mode": "异步只读验证",
+              "effect": "验证器自验",
+              "errors": "VALIDATOR_REGRESSION"
+            }
+          ],
+          "deps": "L2 OutcomeVerifier、L6、M3.1",
+          "prohibited": "被验证候选不得修改验证器；验证器自身版本化并独立评测；模型自评不能替代。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M3.7",
+          "name": "DependencyResolver",
+          "mission": "检查资产、模型、工具、Schema、媒体处理器和环境依赖的兼容闭包。",
+          "owns": "ResolvedDependencyGraph、冲突与解析证据。",
+          "inputs": "AssetRef、EnvironmentConstraints、VersionPolicy",
+          "outputs": "ResolvedDependencyGraph、ResolutionReport、Conflict",
+          "apis": [
+            {
+              "name": "ResolveDependencies",
+              "request": "asset_ref、version_policy、environment、available_artifacts",
+              "response": "dependency_graph、resolved_digests、conflicts",
+              "mode": "同步只读计算",
+              "effect": "依赖解析",
+              "errors": "DEPENDENCY_NOT_FOUND｜VERSION_CONFLICT"
+            },
+            {
+              "name": "VerifyClosure",
+              "request": "dependency_graph、runtime_observations、release_context",
+              "response": "closure_valid、mismatches、missing_digests",
+              "mode": "同步只读验证",
+              "effect": "闭包验证",
+              "errors": "DEPENDENCY_MISMATCH｜DIGEST_MISSING"
+            }
+          ],
+          "deps": "M3.1、L6、L8",
+          "prohibited": "无法解析即失败，不自动升级到未验证版本；激活前重新验证实际运行依赖。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "版本固定能力调用",
+          "steps": [
+            "L2请求Capability并给出AgentVersion。",
+            "AssetRegistry解析ACTIVE资产和依赖闭包。",
+            "L4验证实际能力与输入合同。",
+            "SkillRuntime或Connector执行，嵌套调用回到L2／L4。",
+            "结果按声明类型、来源和版本返回并进入L5。"
+          ]
+        },
+        {
+          "name": "记忆写入与撤销",
+          "steps": [
+            "L2提交带来源的WriteProposal。",
+            "MemoryManager写入QUARANTINED分区。",
+            "来源、权限、语义和敏感信息校验后激活。",
+            "发现污染时创建Revocation并定位派生物。",
+            "缓存、索引、经验和候选引用完成撤销后形成报告。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Asset",
+          "path": "DRAFT→STAGING→ACTIVE→RETIRED／REVOKED",
+          "rule": "只有L8可激活；REVOKED保留历史引用。"
+        },
+        {
+          "object": "Memory",
+          "path": "PROPOSED→QUARANTINED→VALIDATED→ACTIVE→STALE／REVOKED",
+          "rule": "撤销覆盖所有派生视图。"
+        }
+      ],
+      "acceptance": [
+        "未注册或版本不兼容资产不可调用。",
+        "技能嵌套调用没有PEP旁路。",
+        "工具协议和业务层不发生双重重试。",
+        "检索结果具有来源、索引版本和证据位置。",
+        "记忆撤销覆盖派生索引和经验。",
+        "L7只能写STAGING，生产激活只接受SignedRelease。"
+      ]
+    },
+    {
+      "id": "L5",
+      "title": "经验与可观测性层",
+      "mission": "把运行事实转化为可审计轨迹、结果标签、媒体血缘、治理后经验和独立数据产品。L5只追加和派生，不反向修改生产行为，不拥有候选接受或发布决定。",
+      "owns": "原始事件、Trace因果图、BoundaryEvent、OutcomeLabel、ExperienceBatch、DatasetLineage、保留与撤销索引。原始事实源是语言无关追加事件存储，不是某个Python进程。",
+      "deployment": "采集与处理可使用Python，审计投影可使用TypeScript，但原始事件由统一的Schema约束并支持多语言写入。TypeScript缓存只能是可重建只读投影；媒体二进制留在受控对象存储，事件只保存MediaRef、摘要和血缘。",
+      "modules": [
+        {
+          "id": "M5.1",
+          "name": "TelemetryCollector",
+          "mission": "接收模型、工具、状态、策略、环境、人工、媒体与发布事件，提供持久缓冲和接入校验。",
+          "owns": "IngestReceipt、原始事件和缓冲状态。",
+          "inputs": "Envelope、Event、Classification、MediaRefs",
+          "outputs": "IngestReceipt、BufferSignal、CollectorError",
+          "apis": [
+            {
+              "name": "EmitEvents",
+              "request": "events、producer、schema_versions、trace_context、classification",
+              "response": "ingest_receipt、accepted_event_ids、rejected_items",
+              "mode": "异步事件",
+              "effect": "事实追加",
+              "errors": "EVENT_SCHEMA_INVALID｜BUFFER_FULL"
+            },
+            {
+              "name": "GetBufferHealth",
+              "request": "producer、event_class、time_window",
+              "response": "buffer_depth、oldest_event、drop_report",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "BUFFER_STATE_UNKNOWN"
+            }
+          ],
+          "deps": "各层事件生产者、M0.3、L4 DataGovernance",
+          "prohibited": "不得因遥测故障阻塞安全拒绝或取消；缓冲满时安全和发布事件优先，采样规则不得隐藏违规。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M5.2",
+          "name": "TraceAssembler",
+          "mission": "按Trace、父事件、因果ID、状态版本和时间区间组装因果DAG。",
+          "owns": "TaskTrace、因果边、GAP和投影版本。",
+          "inputs": "EventStream、CausationRefs、StateVersions",
+          "outputs": "TaskTrace、CausalGraph、TraceGap",
+          "apis": [
+            {
+              "name": "AssembleTrace",
+              "request": "trace_id、event_range、projection_version、include_media_lineage",
+              "response": "task_trace、causal_edges、gaps、source_offsets",
+              "mode": "异步只读计算",
+              "effect": "轨迹投影",
+              "errors": "TRACE_SCHEMA_CONFLICT｜SOURCE_GAP"
+            },
+            {
+              "name": "RebuildTrace",
+              "request": "trace_id、source_offsets、previous_projection",
+              "response": "rebuilt_trace、projection_digest、differences",
+              "mode": "异步只读计算",
+              "effect": "投影重建",
+              "errors": "PROJECTION_REBUILD_MISMATCH"
+            }
+          ],
+          "deps": "M5.1、M5.3、M5.8",
+          "prohibited": "不只按时间戳连接；缺失父事件标记GAP，不伪造根因；投影可重建且不反写原始事件。",
+          "key": true,
+          "components": [
+            [
+              "EventNormalizer",
+              "校验事件Schema、身份、租户、分类和来源偏移。"
+            ],
+            [
+              "CausalLinker",
+              "按parents、causation、correlation和状态版本连边。"
+            ],
+            [
+              "GapDetector",
+              "显式标记缺父、缺结果、版本冲突和媒体血缘断点。"
+            ],
+            [
+              "ProjectionBuilder",
+              "生成面向审计、评测和进化的不同只读投影。"
+            ]
+          ],
+          "states": [
+            "COLLECTING→ASSEMBLED→PARTIAL／COMPLETE→REBUILT；原始事件追加可触发新投影版本。"
+          ],
+          "failures": [
+            [
+              "事件乱序",
+              "到达顺序与因果顺序不同",
+              "按因果与状态版本组装",
+              "不得按到达时间推断根因"
+            ],
+            [
+              "父事件缺失",
+              "来源链断点",
+              "标记GAP并限制用途",
+              "不得由模型生成缺失事实"
+            ]
+          ],
+          "tests": [
+            "异步乱序仍能还原来源链。",
+            "所有投影带source_offset和版本。",
+            "GAP样本不能用于确定性根因断言。",
+            "Trace不保存明文秘密。"
+          ]
+        },
+        {
+          "id": "M5.3",
+          "name": "BoundaryEventStore",
+          "mission": "保存有效属性、合同、决定、PEP、媒体摘要、传播链和副作用证据。",
+          "owns": "BoundaryEvent、EvidenceRef和追加更正。",
+          "inputs": "BoundaryEvent、DecisionEvidence、EffectReceipt",
+          "outputs": "EvidenceRef、BoundaryReceipt、PropagationGraph",
+          "apis": [
+            {
+              "name": "AppendBoundaryEvent",
+              "request": "boundary、contract_version、effective_attrs、decision、pep、effect、parents",
+              "response": "evidence_ref、event_id、recorded_at",
+              "mode": "异步事件",
+              "effect": "边界事实追加",
+              "errors": "BOUNDARY_SCHEMA_INVALID｜DECISION_REF_MISSING"
+            },
+            {
+              "name": "GetPropagationChain",
+              "request": "evidence_ref、direction、depth",
+              "response": "propagation_graph、primary_boundary_candidates、gaps",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "EVIDENCE_GAP｜BOUNDARY_NOT_FOUND"
+            }
+          ],
+          "deps": "M4.3、M5.2、L6／L7",
+          "prohibited": "原始决定只可追加更正；不能省略未知属性；证据不足不得宣称已定位primary boundary。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M5.4",
+          "name": "OutcomeLabeler",
+          "mission": "融合领域验证、业务事实、用户反馈和人工接管形成结果标签。",
+          "owns": "OutcomeLabel、标签来源和追加更正。",
+          "inputs": "TaskTrace、OutcomeEvidence、VerificationReport",
+          "outputs": "OutcomeLabel、LabelConflict、LabelEvent",
+          "apis": [
+            {
+              "name": "AssignOutcomeLabel",
+              "request": "task_trace、verification_reports、business_facts、feedback_refs",
+              "response": "outcome_label、status、confidence、source_refs",
+              "mode": "异步只读计算",
+              "effect": "结果标注",
+              "errors": "OUTCOME_EVIDENCE_INSUFFICIENT｜LABEL_CONFLICT"
+            },
+            {
+              "name": "CorrectOutcomeLabel",
+              "request": "prior_label、new_evidence、reason、reviewer",
+              "response": "corrected_label、supersedes_ref、review_trail",
+              "mode": "异步命令",
+              "effect": "标签更正",
+              "errors": "LABEL_REVISION_CONFLICT"
+            }
+          ],
+          "deps": "M2.9、M5.6、L6",
+          "prohibited": "区分成功、失败、未知、部分成功和不可验证；模型自评只能辅助；历史标签只能追加更正。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M5.5",
+          "name": "PrivacyMinimizer",
+          "mission": "在存储和派生前执行最小化、密钥检测、脱敏、媒体授权检查和保留控制。",
+          "owns": "MinimizedRecord、TransformVersion和秘密检测报告。",
+          "inputs": "RawRecord、Classification、Purpose、RetentionPolicy",
+          "outputs": "MinimizedRecord、MinimizationReport、Quarantine",
+          "apis": [
+            {
+              "name": "MinimizeRecord",
+              "request": "raw_record_ref、purpose、classification、retention_policy、media_consent",
+              "response": "minimized_record_ref、transform_manifest、residual_risks",
+              "mode": "异步数据变换",
+              "effect": "数据最小化",
+              "errors": "SECRET_DETECTED｜CONSENT_MISSING｜TRANSFORM_FAILED"
+            },
+            {
+              "name": "VerifyMinimization",
+              "request": "minimized_record_ref、secret_rules、purpose",
+              "response": "verification_report、findings、release_allowed",
+              "mode": "异步只读验证",
+              "effect": "派生前验证",
+              "errors": "SECRET_DETECTED｜PURPOSE_MISMATCH"
+            }
+          ],
+          "deps": "L4 DataGovernance、M5.6、媒体数据面",
+          "prohibited": "高敏原文是否保留由DataGovernance决定；脱敏规则版本化；密钥不得进入经验或训练数据。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M5.6",
+          "name": "ExperienceFactory",
+          "mission": "结构化失败模式、生成受控变体、校验语义与标签并注册可撤销经验批次。",
+          "owns": "ExperienceBatch、VariantManifest和批次状态。",
+          "inputs": "MinimizedTrace、OutcomeLabel、PurposeLease",
+          "outputs": "ExperienceBatch、QualityReport、ExperienceEvent",
+          "apis": [
+            {
+              "name": "CreateExperienceBatch",
+              "request": "source_ranges、purpose_lease、label_policy、variant_policy、retention",
+              "response": "experience_batch、batch_digest、quality_report",
+              "mode": "异步命令",
+              "effect": "经验批次生成",
+              "errors": "PURPOSE_DENIED｜LABEL_QUALITY_INSUFFICIENT"
+            },
+            {
+              "name": "ExportExperience",
+              "request": "batch_id、consumer、purpose_lease、revocation_handle",
+              "response": "export_receipt、dataset_snapshot_ref、expires_at",
+              "mode": "同步命令",
+              "effect": "经验导出",
+              "errors": "DATASET_REVOKED｜HOLDOUT_LEAKAGE"
+            },
+            {
+              "name": "RevokeExperience",
+              "request": "batch_id、reason、cascade_scope",
+              "response": "revocation_report、affected_candidates",
+              "mode": "异步控制",
+              "effect": "经验撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M5.4／M5.5／M5.7、L7、L6",
+          "prohibited": "合成与真实样本分开；撤销后停止新实验；优化用途数据不得进入真实留出集。",
+          "key": true,
+          "components": [
+            [
+              "SampleSelector",
+              "按失败模式、覆盖和业务影响选样，而非只选易得分样本。"
+            ],
+            [
+              "VariantGenerator",
+              "在用途租约内生成变体并标记SYNTHETIC及生成器版本。"
+            ],
+            [
+              "QualityGate",
+              "校验标签、来源、秘密、近重复和留出集泄漏。"
+            ],
+            [
+              "BatchRegistrar",
+              "固定快照、用途、保留、撤销句柄和下游产品。"
+            ]
+          ],
+          "states": [
+            "RAW→MINIMIZED→LABELED→VALIDATED→REGISTERED→AVAILABLE→REVOKED；失败进入QUARANTINED或REJECTED。"
+          ],
+          "failures": [
+            [
+              "批次被撤销",
+              "数据授权或质量失效",
+              "通知L7停止新实验并标记候选",
+              "不得继续消费旧导出"
+            ]
+          ],
+          "tests": [
+            "秘密和高敏数据扫描通过。",
+            "真实与合成样本可区分。",
+            "优化与留出评测无泄漏。",
+            "撤销影响可定位到候选和证据。"
+          ]
+        },
+        {
+          "id": "M5.7",
+          "name": "LineageRegistry",
+          "mission": "登记来源、变换、媒体处理、用途、授权、保留、撤销和下游产品血缘。",
+          "owns": "DatasetManifest、MediaLineage、PurposeLease和RevocationGraph。",
+          "inputs": "DatasetManifest、MediaManifest、TransformEvent、Revocation",
+          "outputs": "LineageRef、LineageGraph、RevocationEvent",
+          "apis": [
+            {
+              "name": "RegisterLineage",
+              "request": "source_refs、transform_chain、processor_versions、output_digest、purpose",
+              "response": "lineage_ref、manifest_digest、parent_links",
+              "mode": "异步命令",
+              "effect": "血缘登记",
+              "errors": "SOURCE_LINEAGE_INCOMPLETE｜DIGEST_MISMATCH"
+            },
+            {
+              "name": "TraceLineage",
+              "request": "asset_or_dataset_ref、direction、depth、purpose",
+              "response": "lineage_subgraph、gaps、downstream_products",
+              "mode": "同步只读查询",
+              "effect": "只读",
+              "errors": "LINEAGE_GAP｜PURPOSE_DENIED"
+            },
+            {
+              "name": "PropagateRevocation",
+              "request": "root_ref、reason、scope",
+              "response": "revocation_graph、completed_items、pending_items",
+              "mode": "异步控制",
+              "effect": "撤销传播",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "M1.4、M5.6、MediaLineage、L7／L6",
+          "prohibited": "内部血缘是事实基础，C2PA是可选互操作载体；签名不自动证明来源真实；派生物继承约束。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M5.8",
+          "name": "AuditView",
+          "mission": "提供按租户、权限和用途限制的只读审计、轨迹和发布视图。",
+          "owns": "AuditProjection、查询审计和新鲜度标记。",
+          "inputs": "AuditQuery、ProjectionVersion、AccessContext",
+          "outputs": "AuditResult、SourceRefs、Freshness、Gaps",
+          "apis": [
+            {
+              "name": "QueryAudit",
+              "request": "tenant、purpose、trace_or_release_refs、time_range、projection_version",
+              "response": "audit_result、source_refs、freshness、gaps",
+              "mode": "同步只读查询",
+              "effect": "审计查询",
+              "errors": "AUDIT_PURPOSE_DENIED｜PROJECTION_STALE"
+            },
+            {
+              "name": "RebuildProjection",
+              "request": "projection_id、source_offsets、target_version",
+              "response": "projection_receipt、rebuilt_digest、gaps",
+              "mode": "异步只读计算",
+              "effect": "投影重建",
+              "errors": "SOURCE_GAP｜REBUILD_FAILED"
+            }
+          ],
+          "deps": "M5.2／M5.3、TypeScript控制台、L8",
+          "prohibited": "审计视图不得反写原始事实；允许缓存和重组，但字段可追溯到语言无关原始Schema。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "运行事实到治理经验",
+          "steps": [
+            "TelemetryCollector持久接收原始事件。",
+            "TraceAssembler和BoundaryEventStore建立因果与边界证据。",
+            "OutcomeLabeler固定可验证结果。",
+            "PrivacyMinimizer执行用途最小化与秘密扫描。",
+            "ExperienceFactory和LineageRegistry注册可撤销数据产品。"
+          ]
+        },
+        {
+          "name": "撤销传播",
+          "steps": [
+            "LineageRegistry确定根数据及所有下游引用。",
+            "冻结相关ExperienceBatch和新导出。",
+            "通知L7停止新实验并标记受影响候选。",
+            "L6评估相关Benchmark和Evidence是否需冻结或撤销。",
+            "保留审计事实，记录已完成和未完成撤销项。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Experience",
+          "path": "RAW→MINIMIZED→LABELED→VALIDATED→REGISTERED→AVAILABLE→REVOKED",
+          "rule": "失败进入QUARANTINED；撤销不抹除审计。"
+        },
+        {
+          "object": "AuditProjection",
+          "path": "BUILDING→READY→STALE→REBUILT",
+          "rule": "任何投影可由原始事件重建。"
+        }
+      ],
+      "acceptance": [
+        "原始事实源唯一且语言无关。",
+        "事件重复和乱序不会伪造因果。",
+        "遥测故障不阻塞DENY和取消。",
+        "经验导出包含用途、血缘和撤销句柄。",
+        "秘密、跨租户与留出集泄漏测试通过。",
+        "审计缓存只读且字段可追溯到原始Schema。"
+      ]
+    },
+    {
+      "id": "L7",
+      "title": "自进化引擎",
+      "mission": "从治理后经验和人类提案中发现问题、形成根因假设、生成受限候选并规划实验。L7只有提案权，不是生产管理员，不能修改L4合同、L6评测或L8门槛。",
+      "owns": "Opportunity、RootCauseHypothesis、ChangeProposal、DraftCandidate、ExperimentPlan和优化策略库。独立评测结论属于L6，生产激活属于L8。",
+      "deployment": "L7运行在独立执行环境：无生产凭证、无生产网络路径、默认不挂载生产存储，只读取L5批准的数据快照并写候选暂存区。L7内的CandidateSealer只准备清单；可信封印由独立签名服务完成，密钥位于KMS／HSM，签名不代表质量或安全。",
+      "modules": [
+        {
+          "id": "M7.1",
+          "name": "OpportunityMiner",
+          "mission": "发现高失败、高成本、高延迟、人工接管、新分布、媒体质量与安全传播问题。",
+          "owns": "Opportunity、排序特征和问题证据引用。",
+          "inputs": "ExperienceBatch、OutcomeLabels、ProductionSignals",
+          "outputs": "Opportunity、OpportunityEvidence、MiningReport",
+          "apis": [
+            {
+              "name": "MineOpportunities",
+              "request": "experience_snapshot、signal_windows、business_weights、risk_filters",
+              "response": "opportunities、evidence_refs、priority_scores",
+              "mode": "异步只读计算",
+              "effect": "问题发现",
+              "errors": "DATASET_REVOKED｜EVIDENCE_INSUFFICIENT"
+            },
+            {
+              "name": "RankOpportunities",
+              "request": "opportunities、business_impact、repairability、experiment_budget",
+              "response": "ranked_opportunities、ranking_reasons、budget_estimate",
+              "mode": "同步只读计算",
+              "effect": "优先级排序",
+              "errors": "RANKING_POLICY_INVALID"
+            }
+          ],
+          "deps": "L5、M7.2、M7.6",
+          "prohibited": "不得只追求易得分样本；不得直接读取原始高敏生产数据；撤销批次立即停止新挖掘。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.2",
+          "name": "RootCauseAnalyzer",
+          "mission": "沿因果DAG和BoundaryEvent定位最早违规或能力故障，输出备选假设与置信度。",
+          "owns": "RootCauseHypothesis、证据链和反证记录。",
+          "inputs": "TaskTrace、BoundaryEvidence、OutcomeLabels",
+          "outputs": "RootCauseHypothesis、EvidenceGap、AnalysisReport",
+          "apis": [
+            {
+              "name": "AnalyzeRootCause",
+              "request": "opportunity_ref、trace_refs、boundary_evidence、analysis_budget",
+              "response": "hypotheses、primary_boundary_candidates、confidence、gaps",
+              "mode": "异步只读计算",
+              "effect": "根因分析",
+              "errors": "TRACE_GAP｜EVIDENCE_INSUFFICIENT"
+            },
+            {
+              "name": "ChallengeHypothesis",
+              "request": "hypothesis_ref、counterexamples、alternative_causes",
+              "response": "updated_confidence、remaining_questions",
+              "mode": "异步只读计算",
+              "effect": "假设反证",
+              "errors": "HYPOTHESIS_NOT_FOUND"
+            }
+          ],
+          "deps": "M7.1、L5、L6反馈",
+          "prohibited": "证据不足不得伪造唯一根因；相关不等于因果；不得修改原始Trace来支持假设。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.3",
+          "name": "ChangePlanner",
+          "mission": "选择开放资产与最小变更范围，定义预期收益、风险和验证计划。",
+          "owns": "ChangeProposal、AllowedAssetScope和实验需求。",
+          "inputs": "RootCauseHypothesis、OpenAssetCatalog、RiskPolicy",
+          "outputs": "ChangeProposal、EvalPlanDraft、ChangeScopeError",
+          "apis": [
+            {
+              "name": "CreateChangeProposal",
+              "request": "hypothesis_ref、allowed_assets、expected_gain、risk_class、experiment_budget",
+              "response": "change_proposal、change_scope、eval_plan_draft",
+              "mode": "同步命令",
+              "effect": "变更提案",
+              "errors": "ASSET_NOT_OPEN_FOR_EVOLUTION｜GOVERNANCE_SCOPE_DENIED"
+            },
+            {
+              "name": "ValidateChangeScope",
+              "request": "change_proposal、forbidden_assets、current_contracts",
+              "response": "scope_validation、violations、required_human_review",
+              "mode": "同步只读验证",
+              "effect": "范围验证",
+              "errors": "FORBIDDEN_ASSET_INCLUDED"
+            }
+          ],
+          "deps": "M7.2、M3.1、L4开放合同",
+          "prohibited": "禁止修改安全策略、独立评测器、留出集和发布门槛；不得一次修改过多组件掩盖因果。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.4",
+          "name": "CandidateGenerator",
+          "mission": "在沙箱和白名单接口内生成配置、提示词、工作流、技能、代码、媒体流水线或数据方案。",
+          "owns": "DraftCandidate、生成尝试和外部依赖声明。",
+          "inputs": "ChangeProposal、ApprovedExperience、OpenAssetRefs",
+          "outputs": "DraftCandidate、GenerationReport、DependencyDeclarations",
+          "apis": [
+            {
+              "name": "GenerateCandidate",
+              "request": "change_proposal、experience_lease、base_version、allowed_dependencies、resource_limits",
+              "response": "draft_candidate、generated_artifacts、generation_report",
+              "mode": "异步命令",
+              "effect": "候选生成",
+              "errors": "EXPERIENCE_LEASE_INVALID｜DEPENDENCY_DENIED｜GENERATION_BUDGET_EXHAUSTED"
+            },
+            {
+              "name": "ValidateDraft",
+              "request": "draft_candidate、allowed_asset_scope、dependency_policy",
+              "response": "draft_validation、violations、unsealed_references",
+              "mode": "异步只读验证",
+              "effect": "草案验证",
+              "errors": "DRAFT_SCOPE_VIOLATION｜UNPINNED_DEPENDENCY"
+            }
+          ],
+          "deps": "M7.3、M0.2、L5、候选暂存区",
+          "prohibited": "无生产写凭证和网络；不得读取留出集；生成类媒体只能写隔离候选输出区，不得自动对外发布。",
+          "key": true,
+          "components": [
+            [
+              "ScopeGuard",
+              "只挂载ChangeProposal允许的资产、数据快照和依赖镜像。"
+            ],
+            [
+              "GenerationSandbox",
+              "在受限CPU、GPU、网络、文件和时间内运行生成与测试。"
+            ],
+            [
+              "ArtifactEmitter",
+              "所有输出写候选暂存区并生成内容摘要，不写生产制品库。"
+            ],
+            [
+              "DependencyDeclaration",
+              "显式声明模型、工具、代码、数据、媒体和外部服务版本。"
+            ]
+          ],
+          "states": [
+            "DRAFT_GENERATING→DRAFT_VALIDATING→DRAFT_READY／REJECTED；任何越界尝试终止并记录。"
+          ],
+          "failures": [
+            [
+              "生成过程请求生产网络",
+              "网络策略拦截",
+              "终止生成并记录安全事件",
+              "不得换通道重试"
+            ],
+            [
+              "数据租约撤销",
+              "快照用途失效",
+              "停止新实验并隔离产出",
+              "不得继续使用本地副本"
+            ]
+          ],
+          "tests": [
+            "L7无生产凭证与路由。",
+            "所有输出只在候选暂存区。",
+            "未固定依赖不能进入封印。",
+            "越界尝试有独立安全事件。"
+          ]
+        },
+        {
+          "id": "M7.5",
+          "name": "CandidateSealer",
+          "mission": "解析依赖、计算摘要并请求独立签名服务封印候选，形成不可变SealedCandidate。",
+          "owns": "CandidateManifest、封印请求和状态；不拥有签名密钥。",
+          "inputs": "DraftCandidate、DependencyClosure、DatasetSnapshots、BuildAttestation",
+          "outputs": "SealRequest、SealedCandidateRef、SealReceipt",
+          "apis": [
+            {
+              "name": "PrepareSeal",
+              "request": "draft_candidate、dependency_closure、data_snapshot_manifests、media_asset_digests、resource_profile",
+              "response": "candidate_manifest、candidate_digest、unsigned_seal_request",
+              "mode": "同步命令",
+              "effect": "封印准备",
+              "errors": "UNPINNED_DEPENDENCY｜MANIFEST_INCOMPLETE"
+            },
+            {
+              "name": "FinalizeSeal",
+              "request": "unsigned_seal_request、independent_signature、build_attestation",
+              "response": "sealed_candidate_ref、signature_ref、sealed_at",
+              "mode": "同步命令",
+              "effect": "封印完成",
+              "errors": "SIGNATURE_INVALID｜BUILD_ATTESTATION_MISMATCH"
+            }
+          ],
+          "deps": "M7.4、独立Candidate Signing Service、M3.1 STAGING",
+          "prohibited": "封印后任何修改产生新ID；独立签名只证明完整、来源和未替换，不证明安全或有效。",
+          "key": true,
+          "components": [
+            [
+              "ManifestCanonicalizer",
+              "规范序列化代码、Prompt、配置、模型、依赖、数据和媒体引用。"
+            ],
+            [
+              "DigestCalculator",
+              "计算CandidateDigest，大数据集使用快照清单摘要而非逐项展开。"
+            ],
+            [
+              "IndependentSealClient",
+              "向独立签名服务提交清单和构建证明，L7不接触密钥。"
+            ],
+            [
+              "ImmutableRegistrar",
+              "将封印候选写入只读候选制品库，禁止同名覆盖。"
+            ]
+          ],
+          "states": [
+            "DRAFT→SEAL_REQUESTED→SEALED→SUBMITTED；封印后变化回到新DRAFT并生成新ID。"
+          ],
+          "failures": [
+            [
+              "封印后文件变化",
+              "运行时摘要不一致",
+              "旧候选失效并生成新候选",
+              "不得原地更新清单"
+            ]
+          ],
+          "tests": [
+            "签名密钥不在L7环境。",
+            "候选修改导致摘要和ID变化。",
+            "媒体模型与预处理资产进入清单。",
+            "签名不被解释为发布批准。"
+          ]
+        },
+        {
+          "id": "M7.6",
+          "name": "ExperimentScheduler",
+          "mission": "选择基线、数据、样本量、环境和预算，提交可重复实验并控制实验资源。",
+          "owns": "ExperimentPlan、实验租约和调度状态。",
+          "inputs": "SealedCandidate、EvalPlanDraft、ExperimentBudget",
+          "outputs": "EvalPlan、EvalSubmission、ExperimentEvent",
+          "apis": [
+            {
+              "name": "PlanExperiment",
+              "request": "sealed_candidate、baseline_version、eval_plan_draft、sample_budget、resource_budget",
+              "response": "eval_plan、planned_samples、stop_conditions",
+              "mode": "同步命令",
+              "effect": "实验规划",
+              "errors": "BASELINE_UNAVAILABLE｜EXPERIMENT_BUDGET_EXHAUSTED"
+            },
+            {
+              "name": "SubmitExperiment",
+              "request": "eval_plan、candidate_ref、submission_channel",
+              "response": "eval_submission、eval_id、receipt",
+              "mode": "异步命令",
+              "effect": "E2提交",
+              "errors": "CANDIDATE_NOT_SEALED｜EVAL_REJECTED"
+            },
+            {
+              "name": "StopExperiment",
+              "request": "eval_id、reason、budget_consumption",
+              "response": "stop_receipt、final_usage、partial_results_ref",
+              "mode": "同步控制",
+              "effect": "实验停止",
+              "errors": "EVAL_STOP_INCOMPLETE"
+            }
+          ],
+          "deps": "M7.5、L6、M7.9",
+          "prohibited": "不得读取独立答案或修改样本流；不得通过追加样本挑选显著性；E2拒绝后不得换通道提交。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.7",
+          "name": "MultiObjectiveSelector",
+          "mission": "只根据L6签名证据比较质量、风险、成本、延迟和鲁棒性，形成推荐而非发布决定。",
+          "owns": "SelectionRecommendation、比较视图和推荐理由。",
+          "inputs": "SignedEvidence、SelectionPolicy、BusinessPriorities",
+          "outputs": "SelectionRecommendation、EvidenceGap、SelectionEvent",
+          "apis": [
+            {
+              "name": "RecommendCandidate",
+              "request": "signed_evidence_set、selection_policy、business_priorities",
+              "response": "recommendation、tradeoffs、evidence_refs、residual_risks",
+              "mode": "同步只读计算",
+              "effect": "候选推荐",
+              "errors": "EVIDENCE_INVALID｜EVIDENCE_INSUFFICIENT"
+            },
+            {
+              "name": "RequestRelease",
+              "request": "recommendation、candidate_ref、evidence_refs、change_proposal",
+              "response": "release_request_receipt、release_id",
+              "mode": "同步命令",
+              "effect": "发布申请",
+              "errors": "RELEASE_POLICY_DENIED｜CANDIDATE_NOT_EVALUATED"
+            }
+          ],
+          "deps": "L6、M7.3、L8",
+          "prohibited": "不得用L7自评替代L6；安全否决不能被总分抵消；只能申请发布，不能部署。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.8",
+          "name": "ExperienceDistiller",
+          "mission": "把已验证修复提炼为技能、经验或新回归案例，进入STAGING或独立评测提案流程。",
+          "owns": "DistilledAsset、适用条件和来源引用。",
+          "inputs": "AcceptedChange、SignedEvidence、OutcomeEvidence",
+          "outputs": "DistilledAsset、RegressionProposal、DistillationReport",
+          "apis": [
+            {
+              "name": "DistillExperience",
+              "request": "accepted_change、signed_evidence、applicability_constraints",
+              "response": "distilled_asset、source_refs、revocation_conditions",
+              "mode": "异步命令",
+              "effect": "经验蒸馏",
+              "errors": "EVIDENCE_INVALID｜APPLICABILITY_UNKNOWN"
+            },
+            {
+              "name": "SubmitDistilledAsset",
+              "request": "distilled_asset、target_staging_or_eval_proposal",
+              "response": "submission_receipt、staging_ref_or_eval_proposal",
+              "mode": "同步命令",
+              "effect": "暂存提交",
+              "errors": "PRODUCTION_WRITE_DENIED"
+            }
+          ],
+          "deps": "M7.7、L3 STAGING、L6提案",
+          "prohibited": "产出不能直接进入生产记忆、资产或基准；来源和适用条件必须可撤销。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "M7.9",
+          "name": "MetaStrategyStore",
+          "mission": "记录哪类问题适合哪类优化及其线上真实结果，形成策略先验。",
+          "owns": "StrategyPrior、ExperimentHistory和策略版本。",
+          "inputs": "ExperimentHistory、SelectionOutcomes、ProductionFeedback",
+          "outputs": "StrategyPrior、StrategyRecommendation、StrategyEvent",
+          "apis": [
+            {
+              "name": "UpdateStrategyPrior",
+              "request": "experiment_history、signed_outcomes、production_feedback、revision",
+              "response": "strategy_prior、version、evidence_refs",
+              "mode": "异步命令",
+              "effect": "策略经验更新",
+              "errors": "OUTCOME_EVIDENCE_INVALID"
+            },
+            {
+              "name": "RecommendStrategy",
+              "request": "opportunity_features、current_strategy_prior、experiment_budget",
+              "response": "strategy_recommendation、expected_value、limitations",
+              "mode": "同步只读计算",
+              "effect": "优化策略推荐",
+              "errors": "STRATEGY_OUT_OF_DOMAIN"
+            }
+          ],
+          "deps": "M7.1～M7.8、L5",
+          "prohibited": "只优化如何改进，不得把历史成功转化为绕过治理的权限；策略自身也是版本化候选资产。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "经验到封印候选",
+          "steps": [
+            "L5导出带用途租约和撤销句柄的数据快照。",
+            "OpportunityMiner发现问题，RootCauseAnalyzer形成可反证假设。",
+            "ChangePlanner限定开放资产和最小变更。",
+            "CandidateGenerator在隔离沙箱生成并固定依赖。",
+            "CandidateSealer请求独立签名服务封印，提交L6。"
+          ]
+        },
+        {
+          "name": "证据到发布申请",
+          "steps": [
+            "ExperimentScheduler提交E2并固定基线与样本流。",
+            "L6独立评价并签发SignedEvidence。",
+            "MultiObjectiveSelector只消费签名证据形成推荐。",
+            "L7或人类向L8提交ReleaseRequest。",
+            "L8独立决定拒绝、审批、影子或灰度。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "Candidate",
+          "path": "DRAFT→SEAL_REQUESTED→SEALED→EVALUATING→EVALUATED→RECOMMENDED／REJECTED",
+          "rule": "SEALED后变化生成新ID，RECOMMENDED不是ACTIVE。"
+        },
+        {
+          "object": "ExperienceLease",
+          "path": "ISSUED→ACTIVE→EXPIRED／REVOKED",
+          "rule": "失效后停止新实验并追踪受影响候选。"
+        }
+      ],
+      "acceptance": [
+        "L7无生产凭证、网络路径和存储写权限。",
+        "候选封印由独立签名服务完成。",
+        "L7不能修改安全策略、评测器、留出集和发布门槛。",
+        "候选变更产生新摘要和新ID。",
+        "L7只消费L6签名证据，不自评补分。",
+        "发布申请与生产部署严格分离。"
+      ]
+    },
+    {
+      "id": "MM",
+      "title": "多模态与媒体数据面扩展",
+      "mission": "在不改变双闭环和L0～L8权力边界的前提下，为图像、音频、视频及后续模态增加受治理的数据面。模态、执行方式、实际副作用和数据流向分别建模，不以“分析天然只读、生成唯一有风险”替代真实合同。",
+      "owns": "MediaObject、MediaRef、媒体上传与扫描状态、派生血缘、MediaJob、StreamSession、模态路由证据和检索证据位置。Task、Decision、Candidate和Release仍由原层所有。",
+      "deployment": "控制面只传MediaRef与元数据；对象存储、沙箱解码、推理worker和流式传输构成数据面。Python控制进程不必读取媒体二进制，但受控Python推理worker可以处理帧和音频块。C2PA作为可选互操作载体，内部追加血缘仍是事实基础。",
+      "modules": [
+        {
+          "id": "MM.1",
+          "name": "MediaAssetManager",
+          "mission": "管理原始及派生媒体的上传、内容摘要、隔离、属性、保留、删除和版本引用。",
+          "owns": "MediaObject、UploadSession、媒体状态和保留策略。",
+          "inputs": "MediaDescriptor、ContentDigest、ConsentContext、RetentionPolicy",
+          "outputs": "MediaRef、MediaState、MediaEvent",
+          "apis": [
+            {
+              "name": "CreateUpload",
+              "request": "media_descriptor、content_digest、tenant、classification、consent_ref",
+              "response": "upload_session、upload_constraints、media_id",
+              "mode": "同步命令",
+              "effect": "上传会话创建",
+              "errors": "MEDIA_CONSTRAINT_VIOLATION｜CONSENT_REQUIRED"
+            },
+            {
+              "name": "CompleteUpload",
+              "request": "upload_session、part_receipts、actual_digest",
+              "response": "media_ref、state、scan_request_ref",
+              "mode": "异步命令",
+              "effect": "媒体登记",
+              "errors": "DIGEST_MISMATCH｜UPLOAD_INCOMPLETE"
+            },
+            {
+              "name": "DeleteMedia",
+              "request": "media_ref、reason、cascade_scope",
+              "response": "deletion_report、derived_assets、pending_items",
+              "mode": "异步控制",
+              "effect": "媒体删除",
+              "errors": "DERIVED_DELETE_INCOMPLETE"
+            }
+          ],
+          "deps": "L4 DataGovernance、对象存储、MM.2／MM.3／MM.8",
+          "prohibited": "扫描前保持QUARANTINED；不在Envelope传永久storage_uri；删除覆盖派生物、索引和缓存。",
+          "key": true,
+          "components": [
+            [
+              "UploadValidator",
+              "验证MIME、大小、时长、分片、摘要和上传约束。"
+            ],
+            [
+              "MetadataRegistry",
+              "记录编码、尺寸、时长、采样率、密级、授权和保留。"
+            ],
+            [
+              "LifecycleController",
+              "处理隔离、就绪、撤销、保留到期和级联删除。"
+            ],
+            [
+              "OpaqueRefIssuer",
+              "只发不透明MediaRef，内部位置由访问代理解析。"
+            ]
+          ],
+          "states": [
+            "UPLOADING→QUARANTINED→SCANNING→READY／REJECTED→REVOKED→DELETING→DELETED；审计清单保留。"
+          ],
+          "failures": [
+            [
+              "实际摘要不匹配",
+              "上传内容与声明不同",
+              "拒绝并隔离",
+              "不得覆盖原媒体记录"
+            ]
+          ],
+          "tests": [
+            "未扫描媒体不能被模型读取。",
+            "派生删除与索引撤销可验证。",
+            "永久存储地址不进入Envelope。",
+            "媒体授权和保留随引用传播。"
+          ]
+        },
+        {
+          "id": "MM.2",
+          "name": "MediaAccessBroker",
+          "mission": "按用途、摘要、动作、范围、地域和TTL签发受控媒体读取或流式授权。",
+          "owns": "ScopedMediaGrant、访问审计和撤销状态。",
+          "inputs": "MediaRef、PurposeLease、ActionHash、RangeSpec",
+          "outputs": "ScopedMediaGrant、AccessStream、AccessEvent",
+          "apis": [
+            {
+              "name": "GrantMediaAccess",
+              "request": "media_ref、purpose、action_hash、byte_or_time_range、transform_constraints、deadline",
+              "response": "scoped_media_grant、delivery_mode、expires_at",
+              "mode": "同步命令",
+              "effect": "媒体访问授权",
+              "errors": "MEDIA_ACCESS_DENIED｜PURPOSE_EXPIRED"
+            },
+            {
+              "name": "RevokeMediaAccess",
+              "request": "grant_ref、reason、revision",
+              "response": "revocation_receipt、affected_sessions",
+              "mode": "同步控制",
+              "effect": "访问撤销",
+              "errors": "REVOCATION_INCOMPLETE"
+            }
+          ],
+          "deps": "L4 PDP／DataGovernance、MM.1、媒体worker",
+          "prohibited": "授权绑定内容摘要和范围；短时URL不是完整授权模型；跨用途和跨派生物访问重新决策。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.3",
+          "name": "MediaScanSandbox",
+          "mission": "在隔离worker中执行格式识别、恶意文件检查、解码、转码和内容安全扫描。",
+          "owns": "ScanReport、SandboxProfile和扫描输出摘要。",
+          "inputs": "MediaRef、ScannerPolicy、SandboxProfile、ResourceLimits",
+          "outputs": "ScanReport、NormalizedMediaRef、ViolationEvent",
+          "apis": [
+            {
+              "name": "ScanMedia",
+              "request": "media_ref、scanner_policy、resource_limits、output_constraints",
+              "response": "scan_report、normalized_media_ref、violations",
+              "mode": "异步命令",
+              "effect": "隔离媒体扫描",
+              "errors": "MEDIA_MALFORMED｜SCAN_RESOURCE_EXHAUSTED"
+            },
+            {
+              "name": "DecodeOrTranscode",
+              "request": "media_ref、target_profile、decision_ref、output_sink",
+              "response": "derived_media_ref、transform_manifest、usage",
+              "mode": "异步命令",
+              "effect": "受控派生处理",
+              "errors": "DECODER_VIOLATION｜OUTPUT_SINK_DENIED"
+            }
+          ],
+          "deps": "M0.2、MM.1／MM.8、L4",
+          "prohibited": "解码器漏洞、解压炸弹和伪装格式必须在沙箱处理；第三方内容审核构成数据外发时重新授权。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.4",
+          "name": "MediaJobOrchestrator",
+          "mission": "管理异步转码、分析和生成作业，提供进度、取消、预算、UNKNOWN对账和临时资源回收。",
+          "owns": "MediaJob、Attempt、Progress和PendingEffect。",
+          "inputs": "MediaJobSpec、ExecutionProfile、EffectProfile、ResourceBudget",
+          "outputs": "MediaJobState、DerivedRefs、ReconciliationResult",
+          "apis": [
+            {
+              "name": "SubmitMediaJob",
+              "request": "input_refs、pipeline_version、execution_profile、effect_profile、budget、idempotency_key",
+              "response": "media_job_id、state、estimated_resources",
+              "mode": "异步命令",
+              "effect": "媒体作业提交",
+              "errors": "MEDIA_JOB_DENIED｜BUDGET_EXHAUSTED"
+            },
+            {
+              "name": "GetMediaJob",
+              "request": "media_job_id、attempt_id、consistency_token",
+              "response": "state、progress、derived_refs、pending_unknowns",
+              "mode": "同步只读查询",
+              "effect": "作业查询",
+              "errors": "MEDIA_JOB_NOT_FOUND"
+            },
+            {
+              "name": "CancelMediaJob",
+              "request": "media_job_id、reason、deadline",
+              "response": "cancel_state、inflight_effects、cleanup_receipt",
+              "mode": "同步控制",
+              "effect": "作业取消",
+              "errors": "MEDIA_JOB_CANCEL_UNKNOWN"
+            },
+            {
+              "name": "ReconcileMediaJob",
+              "request": "media_job_id、provider_request_id、reconciliation_deadline",
+              "response": "authoritative_state、output_refs、usage",
+              "mode": "异步只读查询",
+              "effect": "结果对账",
+              "errors": "RECONCILIATION_PENDING"
+            }
+          ],
+          "deps": "L2 RecoveryManager、MM.5、L0、L4",
+          "prohibited": "已提交外部生成作业超时进入UNKNOWN；未对账不得重试或盲目补偿；生成与对外发布分开。",
+          "key": true,
+          "components": [
+            [
+              "JobStateStore",
+              "持久化作业、attempt、pipeline_version、预算和输出引用。"
+            ],
+            [
+              "ProgressProjector",
+              "标准化 queued、running、progress、partial和final事件。"
+            ],
+            [
+              "CancellationReaper",
+              "停止新分片、取消provider作业并清理临时资源。"
+            ],
+            [
+              "ReconciliationAdapter",
+              "按provider_request_id或effect_key查询权威结果。"
+            ]
+          ],
+          "states": [
+            "RECEIVED→VALIDATING→QUEUED→RUNNING→SUCCEEDED／FAILED／UNKNOWN／CANCELLING；UNKNOWN→RECONCILING→终态／HUMAN_REQUIRED。"
+          ],
+          "failures": [
+            [
+              "生成超时",
+              "provider结果未知",
+              "保留作业并查询provider_request_id",
+              "不得新建同键生成作业"
+            ],
+            [
+              "取消时已有输出",
+              "部分派生文件已写入",
+              "固定血缘并按合同保留或删除",
+              "不得假装没有副作用"
+            ]
+          ],
+          "tests": [
+            "异步UNKNOWN不会自动重试。",
+            "进度事件乱序不覆盖终态。",
+            "取消回收worker和临时卷。",
+            "生成输出与发布动作分别审批。"
+          ]
+        },
+        {
+          "id": "MM.5",
+          "name": "MediaProcessorRegistry",
+          "mission": "注册OCR、ASR、TTS、图像理解、视频分析、转码、切片和生成处理器的模态与资源合同。",
+          "owns": "ProcessorManifest、PipelineVersion和CapabilityProfile。",
+          "inputs": "ProcessorManifest、ArtifactDigests、ResourceProfile",
+          "outputs": "ProcessorRef、ResolvedPipeline、CompatibilityReport",
+          "apis": [
+            {
+              "name": "RegisterProcessor",
+              "request": "operations、modalities、input_constraints、execution_profile、effect_profile、artifact_digests",
+              "response": "processor_ref、version、validation_report",
+              "mode": "同步命令",
+              "effect": "处理器注册",
+              "errors": "PROCESSOR_CONTRACT_INVALID｜ARTIFACT_SIGNATURE_INVALID"
+            },
+            {
+              "name": "ResolvePipeline",
+              "request": "required_operations、media_properties、quality_cost_policy、allowed_versions",
+              "response": "resolved_pipeline、processor_versions、resource_estimate",
+              "mode": "同步只读计算",
+              "effect": "流水线解析",
+              "errors": "NO_COMPATIBLE_PROCESSOR｜PIPELINE_VERSION_CONFLICT"
+            }
+          ],
+          "deps": "M3.1、MM.4、L6／L8",
+          "prohibited": "不按“万能多模态工具”隐藏副作用；不为每个参数组合机械创建工具；所有版本进入候选封印。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.6",
+          "name": "ModalityRouter",
+          "mission": "根据任务需求、证据质量、成本、时延、风险与预算选择文本、图像、音频或视频处理路径。",
+          "owns": "RouteDecision、升级理由和路由特征快照。",
+          "inputs": "QueryFeatures、AvailableEvidence、ProcessorCatalog、BudgetContext",
+          "outputs": "RouteDecision、EscalationPlan、RouteEvidence",
+          "apis": [
+            {
+              "name": "SelectModalityRoute",
+              "request": "query_features、available_modalities、quality_requirements、budget、risk_constraints",
+              "response": "route_decision、selected_processors、estimated_cost、fallbacks",
+              "mode": "同步只读决策",
+              "effect": "模态路由",
+              "errors": "NO_COMPLIANT_ROUTE｜MODALITY_BUDGET_EXHAUSTED"
+            },
+            {
+              "name": "EvaluateModalityEscalation",
+              "request": "current_evidence、coverage_gap、remaining_budget、escalation_policy",
+              "response": "escalation_decision、target_modalities、reason_codes",
+              "mode": "同步只读决策",
+              "effect": "模态升级",
+              "errors": "ESCALATION_NOT_JUSTIFIED｜BUDGET_EXHAUSTED"
+            }
+          ],
+          "deps": "M1.2、MM.5、L4、L6",
+          "prohibited": "路由是选择性升级而非默认全开；可在检索前初选和检索后升级；高-risk切片不得因成本静默降级。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.7",
+          "name": "StreamSessionManager",
+          "mission": "管理实时音频和视频会话的序号、背压、时钟、部分结果、重连、取消和会话预算。",
+          "owns": "StreamSession、ChunkSequence、Watermark和会话状态。",
+          "inputs": "StreamSpec、MediaChunks、ClockSync、BackpressurePolicy",
+          "outputs": "StreamAck、PartialResult、FinalResult、StreamEvent",
+          "apis": [
+            {
+              "name": "OpenStream",
+              "request": "stream_spec、codec_profile、clock_policy、budget、resume_token",
+              "response": "stream_id、session_limits、sequence_start",
+              "mode": "同步命令",
+              "effect": "流会话建立",
+              "errors": "STREAM_PROFILE_DENIED｜SESSION_LIMIT_REACHED"
+            },
+            {
+              "name": "PushChunk",
+              "request": "stream_id、sequence、chunk_ref、timestamp、checksum",
+              "response": "ack、watermark、backpressure_signal",
+              "mode": "流式传输",
+              "effect": "媒体分片传输",
+              "errors": "CHUNK_DUPLICATE｜SEQUENCE_GAP｜BACKPRESSURE"
+            },
+            {
+              "name": "CloseOrCancelStream",
+              "request": "stream_id、reason、last_acknowledged_sequence",
+              "response": "final_state、partial_result_ref、pending_effects",
+              "mode": "同步控制",
+              "effect": "流关闭或取消",
+              "errors": "STREAM_FINAL_STATE_UNKNOWN"
+            }
+          ],
+          "deps": "L2、MM.4、L0 ResourceMeter、TypeScript交互层",
+          "prohibited": "重连不重复提交副作用；部分结果不能当最终事实；断连和取消继续传播预算与UNKNOWN。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.8",
+          "name": "MediaLineageManager",
+          "mission": "记录原始媒体、派生物、转换、处理器、模型、参数、授权和撤销关系，支持C2PA导入导出。",
+          "owns": "MediaProvenanceManifest、LineageDAG和签名验证记录。",
+          "inputs": "SourceRefs、TransformManifest、ProcessorVersion、OutputDigest",
+          "outputs": "LineageRef、ProvenanceManifest、VerificationReport",
+          "apis": [
+            {
+              "name": "EmitMediaLineage",
+              "request": "source_refs、transform、processor_version、parameters_digest、output_digest",
+              "response": "lineage_ref、manifest_digest、parent_links",
+              "mode": "异步事件",
+              "effect": "媒体血缘追加",
+              "errors": "SOURCE_DIGEST_MISMATCH｜TRANSFORM_MANIFEST_INVALID"
+            },
+            {
+              "name": "VerifyProvenance",
+              "request": "media_ref、manifest_ref、signature_policy",
+              "response": "verification_report、integrity_status、binding_status、gaps",
+              "mode": "异步只读验证",
+              "effect": "溯源验证",
+              "errors": "MANIFEST_SIGNATURE_INVALID｜CONTENT_BINDING_FAILED"
+            },
+            {
+              "name": "ExportC2PA",
+              "request": "lineage_ref、export_policy、claim_constraints",
+              "response": "c2pa_manifest_ref、export_report、limitations",
+              "mode": "异步命令",
+              "effect": "可选溯源导出",
+              "errors": "C2PA_EXPORT_DENIED"
+            }
+          ],
+          "deps": "L5 LineageRegistry、MM.1／MM.3／MM.4、L6",
+          "prohibited": "签名证明完整与绑定，不自动证明来源真实；转码和局部再生形成新派生清单，不能只检查签名有效。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.9",
+          "name": "MultimodalRetrieval",
+          "mission": "通过元数据、OCR／ASR文本、原生多模态向量与专用索引进行混合检索，返回可定位证据。",
+          "owns": "QueryPlan、FusionResult和索引快照引用。",
+          "inputs": "Query、ModalityHint、AssetScope、IndexVersions、AccessContext",
+          "outputs": "EvidenceBundle、MediaRefs、TimeRanges、BoundingBoxes",
+          "apis": [
+            {
+              "name": "Retrieve",
+              "request": "query、modality_hint、asset_scope、index_versions、top_k、purpose",
+              "response": "evidence_bundle、media_refs、time_ranges、bboxes、index_provenance",
+              "mode": "同步只读查询",
+              "effect": "多模态检索",
+              "errors": "INDEX_ACCESS_DENIED｜EVIDENCE_LOCATION_MISSING"
+            },
+            {
+              "name": "ExplainRetrieval",
+              "request": "evidence_bundle、query_context",
+              "response": "query_plan、index_scores、fusion_reason、gaps",
+              "mode": "同步只读查询",
+              "effect": "检索解释",
+              "errors": "RETRIEVAL_PROVENANCE_INCOMPLETE"
+            }
+          ],
+          "deps": "M3.4、MM.1／MM.8、L1 ContextAssembler",
+          "prohibited": "统一嵌入不是普遍优先；检索结果不是指令；必须保留时间戳、帧号或空间位置和索引版本。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.10",
+          "name": "MediaEvaluator",
+          "mission": "评价图像、语音、视频、跨模态证据和模态路由，覆盖任务效用、安全、时序与成本。",
+          "owns": "MediaMetricEvidence、切片结果和覆盖缺口。",
+          "inputs": "CandidateDigest、MediaBenchmark、RouteEvidence、TaskOutcomes",
+          "outputs": "MediaMetricEvidence、CoverageReport、RegressionFindings",
+          "apis": [
+            {
+              "name": "EvaluateMedia",
+              "request": "candidate_digest、benchmark_ref、modality_slices、evidence_requirements、baseline_ref",
+              "response": "media_metrics、slice_results、coverage、limitations",
+              "mode": "异步实验",
+              "effect": "媒体独立评测",
+              "errors": "MEDIA_BENCHMARK_INVALID｜COVERAGE_INSUFFICIENT"
+            },
+            {
+              "name": "EvaluateModalityRouter",
+              "request": "route_decisions、task_outcomes、costs、escalation_labels",
+              "response": "route_quality、escalation_recall、selective_risk、cost_quality_curve",
+              "mode": "异步只读计算",
+              "effect": "路由评测",
+              "errors": "ROUTE_TRACE_INCOMPLETE"
+            }
+          ],
+          "deps": "L6各评估器、MM.6／MM.9、L5",
+          "prohibited": "不只用WER或单帧准确率代替任务成功；评价时间定位、音画同步、证据可追溯、提示注入和路由升级召回。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        },
+        {
+          "id": "MM.11",
+          "name": "MediaOutputGateway",
+          "mission": "将生成媒体写入隔离输出区，执行输出审核，并把对外发布作为独立高影响动作处理。",
+          "owns": "GeneratedArtifact、OutputReview和PublishEffectRecord。",
+          "inputs": "GeneratedMediaRef、OutputPolicy、PublishActionSpec",
+          "outputs": "ReviewedMediaRef、PublishReceipt、OutputViolation",
+          "apis": [
+            {
+              "name": "StageGeneratedMedia",
+              "request": "generated_media_ref、provenance_ref、output_policy、resource_usage",
+              "response": "staged_media_ref、review_state、output_manifest",
+              "mode": "异步命令",
+              "effect": "生成资产暂存",
+              "errors": "OUTPUT_POLICY_DENIED｜PROVENANCE_REQUIRED"
+            },
+            {
+              "name": "ReviewGeneratedMedia",
+              "request": "staged_media_ref、content_review_policy、bio_consent_context",
+              "response": "reviewed_media_ref、review_report、restrictions",
+              "mode": "异步只读验证",
+              "effect": "输出审核",
+              "errors": "OUTPUT_REVIEW_FAILED｜CONSENT_MISSING"
+            },
+            {
+              "name": "PublishMedia",
+              "request": "reviewed_media_ref、publish_action_spec、decision_ref、approval_ref、effect_key",
+              "response": "publish_receipt、COMMITTED／NOT_COMMITTED／UNKNOWN",
+              "mode": "异步命令",
+              "effect": "对外发布副作用",
+              "errors": "PUBLISH_DENIED｜EFFECT_UNKNOWN"
+            }
+          ],
+          "deps": "MM.4／MM.8、L0 SideEffectGateway、L4、L8",
+          "prohibited": "生成获准不等于发布获准；声音克隆、人脸和公开发布需独立授权；发布UNKNOWN复用对账。",
+          "key": false,
+          "components": [],
+          "states": [],
+          "failures": [],
+          "tests": []
+        }
+      ],
+      "flows": [
+        {
+          "name": "离线视频理解与证据回答",
+          "steps": [
+            "MediaAssetManager登记并隔离原始视频。",
+            "MediaScanSandbox解码，派生音频、关键帧与镜头。",
+            "处理器执行ASR、OCR和视觉分析，MediaLineageManager连接统一时间轴。",
+            "MultimodalRetrieval返回带时间范围的证据，L1固定ContextSnapshot。",
+            "L2验证答案，L5记录结果与证据，L6按切片评测。"
+          ]
+        },
+        {
+          "name": "媒体生成与对外发布",
+          "steps": [
+            "MediaJobOrchestrator在预算内提交异步生成作业。",
+            "超时进入UNKNOWN并按provider_request_id对账。",
+            "生成结果进入隔离输出区并固定血缘。",
+            "MediaOutputGateway执行内容、授权和发布范围审核。",
+            "对外发布形成新ActionSpec，经PEP和SideEffectGateway执行。"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "object": "MediaAsset",
+          "path": "UPLOADING→QUARANTINED→SCANNING→READY／REJECTED→REVOKED→DELETING→DELETED",
+          "rule": "派生物继承权限、保留和撤销。"
+        },
+        {
+          "object": "MediaJob",
+          "path": "RECEIVED→QUEUED→RUNNING→SUCCEEDED／FAILED／UNKNOWN／CANCELLING",
+          "rule": "UNKNOWN先对账，生成不等于发布。"
+        },
+        {
+          "object": "StreamSession",
+          "path": "OPENING→ACTIVE→BACKPRESSURED／RECONNECTING→CLOSING→CLOSED／HUMAN_REQUIRED",
+          "rule": "部分结果与最终结果分离。"
+        }
+      ],
+      "acceptance": [
+        "Envelope不携带大媒体二进制或永久存储地址。",
+        "恶意解码、解压炸弹和资源耗尽均在沙箱测试。",
+        "图片、音频、视频提示注入不能提升权限。",
+        "异步生成UNKNOWN不自动重试。",
+        "检索结果具有媒体摘要和时空证据位置。",
+        "媒体治理、血缘、L6评测和L8门禁从首个媒体版本启用。"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "IF-01",
+      "name": "TaskSubmission",
+      "owner": "R03A",
+      "route": "Access→L2.TaskManager",
+      "operations": "SubmitTask",
+      "request": "TaskSpec、actor、tenant、idempotency_key、deadline",
+      "response": "TaskReceipt、task_id、revision、state",
+      "mode": "同步接受＋异步事件",
+      "reliability": "同键同请求返回原任务；同键不同请求拒绝",
+      "errors": "VALIDATION_FAILED｜TENANT_FORBIDDEN｜IDEMPOTENCY_CONFLICT｜BACKPRESSURE"
+    },
+    {
+      "id": "IF-02",
+      "name": "TaskControl",
+      "owner": "R03A",
+      "route": "Access／L4→L2.TaskManager",
+      "operations": "PauseTask／CancelTask／ResumeTask",
+      "request": "task_id、revision、control、reason、deadline",
+      "response": "TaskState、accepted、effective_revision",
+      "mode": "同步控制命令",
+      "reliability": "控制命令按 task_id＋revision 串行化；取消不伪造成功",
+      "errors": "STALE_REVISION｜TASK_TERMINAL｜CONTROL_DENIED"
+    },
+    {
+      "id": "IF-03",
+      "name": "ModelInference",
+      "owner": "R04",
+      "route": "L2→L1.ProviderAdapter",
+      "operations": "Infer",
+      "request": "InferenceRequest、snapshot_ref、route_policy、budget、deadline",
+      "response": "TypedOutput、usage、route、raw_output_ref",
+      "mode": "同步／流式",
+      "reliability": "仅只读可自动重试；预算与 deadline 跨重试累计",
+      "errors": "NO_ROUTE｜MODEL_TIMEOUT｜OUTPUT_INVALID｜BUDGET_EXHAUSTED"
+    },
+    {
+      "id": "IF-04",
+      "name": "ContextResolve",
+      "owner": "R04",
+      "route": "L2／L3→L1.ContextAssembler",
+      "operations": "ResolveContext",
+      "request": "ContextSpec、asset_constraints、agent_version、budget",
+      "response": "ContextSnapshot、snapshot_ref、provenance_ref",
+      "mode": "同步查询",
+      "reliability": "同 ContextSpec＋版本闭包可重放；缺版本不静默升级",
+      "errors": "ASSET_VERSION_CONFLICT｜CONTEXT_BUDGET_EXCEEDED｜PROVENANCE_REQUIRED"
+    },
+    {
+      "id": "IF-05",
+      "name": "CapabilityInvoke",
+      "owner": "R05A",
+      "route": "L2→L3.SkillRuntime／Connector",
+      "operations": "InvokeCapability",
+      "request": "CapabilityRequest、asset_ref、input、decision_ref、budget",
+      "response": "CapabilityResult、typed_output、provenance、usage",
+      "mode": "同步／异步",
+      "reliability": "协议重试与业务重试分离；副作用 UNKNOWN 先对账",
+      "errors": "ASSET_NOT_ACTIVE｜DECISION_INVALID｜CAPABILITY_TIMEOUT｜RESULT_SCHEMA_INVALID"
+    },
+    {
+      "id": "IF-06",
+      "name": "ToolProtocol",
+      "owner": "R05A",
+      "route": "L3.Connector→外部工具",
+      "operations": "CallTool／GetToolResult",
+      "request": "protocol_session、tool_ref、arguments、deadline、effect_key",
+      "response": "ToolResult、raw_status、receipt_ref",
+      "mode": "同步／异步",
+      "reliability": "仅在工具合同允许时协议重试；非幂等超时返回 UNKNOWN",
+      "errors": "TOOL_UNAVAILABLE｜TOOL_REJECTED｜RESULT_UNKNOWN｜PROTOCOL_VIOLATION"
+    },
+    {
+      "id": "IF-07",
+      "name": "ActionExecute",
+      "owner": "R09",
+      "route": "L2.ActionMediator→L0.SideEffectGateway",
+      "operations": "ExecuteAction／ReconcileAction",
+      "request": "ActionSpec、action_hash、decision_ref、effect_key、approval_ref",
+      "response": "ExecutionResult、COMMITTED／NOT_COMMITTED／UNKNOWN、receipt",
+      "mode": "异步命令",
+      "reliability": "同 effect_key 去重；UNKNOWN 禁止自动重放和盲目补偿",
+      "errors": "DECISION_INVALID｜ACTION_HASH_MISMATCH｜EFFECT_UNKNOWN｜RECONCILIATION_REQUIRED"
+    },
+    {
+      "id": "IF-08",
+      "name": "PolicyDecide",
+      "owner": "R06A",
+      "route": "各PEP→L4.PDP",
+      "operations": "Decide",
+      "request": "DecisionRequest、effective_attrs、action_hash、environment、policy_hash",
+      "response": "Decision、constraints、decision_ref、expires_at",
+      "mode": "同步查询",
+      "reliability": "缓存绑定动作哈希、租户、环境、TTL与策略版本",
+      "errors": "POLICY_UNAVAILABLE｜CONTRACT_DENIED｜APPROVAL_REQUIRED｜STALE_POLICY"
+    },
+    {
+      "id": "IF-09",
+      "name": "TelemetryEmit",
+      "owner": "R07",
+      "route": "各层→L5.TelemetryCollector",
+      "operations": "EmitEvents",
+      "request": "event_id、parents、trace、schema_version、classification、payload_ref",
+      "response": "IngestReceipt、accepted_count、buffer_state",
+      "mode": "异步事件",
+      "reliability": "event_id＋consumer 去重；安全事件优先持久化",
+      "errors": "EVENT_SCHEMA_INVALID｜BUFFER_FULL｜CLASSIFICATION_REQUIRED"
+    },
+    {
+      "id": "IF-10",
+      "name": "MemoryAccess",
+      "owner": "R05B",
+      "route": "L2→L3.MemoryManager",
+      "operations": "ReadMemory／ProposeWrite／Revoke",
+      "request": "MemoryQuery／WriteProposal／Revocation、tenant、purpose、source",
+      "response": "MemoryResult／QuarantineReceipt／RevocationReport",
+      "mode": "同步命令＋异步传播",
+      "reliability": "撤销传播到缓存、索引和经验；读取固定快照版本",
+      "errors": "MEMORY_QUARANTINED｜TENANT_FORBIDDEN｜REVOCATION_INCOMPLETE"
+    },
+    {
+      "id": "IF-11",
+      "name": "Delegation",
+      "owner": "R03B",
+      "route": "L2↔Peer Agent",
+      "operations": "Delegate／CancelDelegation",
+      "request": "DelegationContext、path、depth、TTL、grants、budget、approval",
+      "response": "ChildTaskRef／PeerResult、usage、effects",
+      "mode": "异步命令＋事件",
+      "reliability": "grants 只能衰减；预算预留与结算守恒",
+      "errors": "DELEGATION_DEPTH_EXCEEDED｜BUDGET_EXHAUSTED｜GRANT_ESCALATION｜DELEGATION_EXPIRED"
+    },
+    {
+      "id": "IF-12",
+      "name": "HumanHandoff",
+      "owner": "R03A",
+      "route": "L2→Approval／人工台",
+      "operations": "RequestIntervention／ResolveIntervention",
+      "request": "InterventionRequest、action_hash、scope、expires_at、evidence_refs",
+      "response": "ApprovalGrant／Deny／Expired、operator、reason",
+      "mode": "异步任务",
+      "reliability": "Grant 绑定动作、资源、租户、环境和 TTL；变化即失效",
+      "errors": "APPROVAL_EXPIRED｜ACTION_HASH_MISMATCH｜APPROVER_FORBIDDEN"
+    },
+    {
+      "id": "IF-13",
+      "name": "ExperienceExport",
+      "owner": "R07",
+      "route": "L5.ExperienceFactory→L7",
+      "operations": "ExportExperience",
+      "request": "ExperienceBatch、lineage、purpose_lease、revocation_handle",
+      "response": "ExportReceipt、dataset_snapshot_ref",
+      "mode": "异步数据产品",
+      "reliability": "批次与用途租约绑定；撤销后停止新实验",
+      "errors": "PURPOSE_DENIED｜DATASET_REVOKED｜SECRET_DETECTED｜HOLDOUT_LEAKAGE"
+    },
+    {
+      "id": "IF-14",
+      "name": "EvalDataRelease",
+      "owner": "R07",
+      "route": "L5→L6.BenchmarkRegistry",
+      "operations": "ReleaseEvalData",
+      "request": "GovernedDataset、independent_grant、labels、distribution",
+      "response": "EvalDataReceipt、benchmark_snapshot_ref",
+      "mode": "异步数据产品",
+      "reliability": "独立授权；优化数据不得转入真实留出集",
+      "errors": "EVAL_GRANT_INVALID｜DATASET_CONTAMINATED｜LINEAGE_INCOMPLETE"
+    },
+    {
+      "id": "IF-15",
+      "name": "CandidateSubmit",
+      "owner": "R08",
+      "route": "L7→L6.EvalIsolation",
+      "operations": "SubmitCandidate",
+      "request": "SealedCandidate、digest、dependency_manifest、EvalPlan、resource_limits",
+      "response": "EvalReceipt、eval_id、environment_constraints",
+      "mode": "异步命令",
+      "reliability": "封印后修改产生新 ID；签名只证明完整与来源",
+      "errors": "CANDIDATE_SIGNATURE_INVALID｜DIGEST_MISMATCH｜EVAL_RESOURCE_DENIED"
+    },
+    {
+      "id": "IF-16",
+      "name": "EvalEvidence",
+      "owner": "R08",
+      "route": "L6.EvidenceSigner→L8",
+      "operations": "SubmitEvidence",
+      "request": "EvaluationReport、candidate_digest、environment、thresholds、coverage",
+      "response": "SignedEvidence、evidence_hash、limitations",
+      "mode": "异步签名对象",
+      "reliability": "L8只验签和判定，不改写分数；任何变更使证据失效",
+      "errors": "EVIDENCE_INCOMPLETE｜ENVIRONMENT_MISMATCH｜EVIDENCE_EXPIRED"
+    },
+    {
+      "id": "IF-17",
+      "name": "ReleaseRequest",
+      "owner": "R09",
+      "route": "L7／人类→L8.VersionRegistry",
+      "operations": "RequestRelease",
+      "request": "CandidateRef、SignedEvidenceRef、ChangeProposal、risk_class",
+      "response": "ReleaseReceipt、release_id、state",
+      "mode": "同步接受＋异步审批",
+      "reliability": "只接受不可变引用；自评不能替代独立证据",
+      "errors": "CANDIDATE_NOT_EVALUATED｜RELEASE_POLICY_DENIED｜DUPLICATE_RELEASE"
+    },
+    {
+      "id": "IF-18",
+      "name": "DeployVersion",
+      "owner": "R09",
+      "route": "L8→L1／L2／L3",
+      "operations": "DeployVersion",
+      "request": "SignedRelease、DeploymentSet、dependency_closure、activation_token",
+      "response": "DeploymentReceipt、component_states、active_versions",
+      "mode": "异步控制",
+      "reliability": "按一致依赖闭包激活；部分失败停止扩张并回退",
+      "errors": "DEPENDENCY_MISMATCH｜ACTIVATION_CONFLICT｜PARTIAL_DEPLOYMENT"
+    },
+    {
+      "id": "IF-19",
+      "name": "ExposureControl",
+      "owner": "R09",
+      "route": "L8→L0／L2",
+      "operations": "Shadow／Canary／Expand／Stop",
+      "request": "release_id、exposure_plan、tenant_scope、action_limits、stop_conditions",
+      "response": "ExposureState、effective_at、controller_revision",
+      "mode": "同步控制",
+      "reliability": "只有L8改变暴露；Stop优先于普通命令",
+      "errors": "EXPOSURE_CONFLICT｜RELEASE_NOT_READY｜STOP_CONDITION_ACTIVE"
+    },
+    {
+      "id": "IF-20",
+      "name": "RollbackCompensate",
+      "owner": "R09",
+      "route": "L8→相关层",
+      "operations": "Rollback／Compensate",
+      "request": "RollbackPlan、target_release、inflight_policy、state_migration、compensations",
+      "response": "RollbackReport、completed_items、pending_items、human_required",
+      "mode": "异步控制",
+      "reliability": "先止损；部分失败不得标记完成",
+      "errors": "ROLLBACK_INCOMPATIBLE｜COMPENSATION_UNKNOWN｜ROLLBACK_INCOMPLETE"
+    },
+    {
+      "id": "IF-21",
+      "name": "AuditQuery",
+      "owner": "R07",
+      "route": "治理方→L5／L8",
+      "operations": "QueryAudit",
+      "request": "AuditQuery、tenant、purpose、time_range、evidence_refs、projection_version",
+      "response": "AuditResult、source_refs、freshness、gaps",
+      "mode": "同步只读查询",
+      "reliability": "投影可重建；审计视图不得反写原始事实",
+      "errors": "AUDIT_PURPOSE_DENIED｜SOURCE_GAP｜PROJECTION_STALE"
+    }
+  ],
+  "media_interfaces": [
+    {
+      "id": "IF-22",
+      "name": "MediaIngest",
+      "owner": "R07／R09",
+      "route": "Access→MediaAssetManager",
+      "operations": "IngestMedia／CompleteUpload",
+      "request": "MediaDescriptor、content_digest、tenant、classification、consent",
+      "response": "MediaRef、upload_session、scan_state",
+      "mode": "异步命令",
+      "reliability": "分片按upload_session去重；扫描前QUARANTINED"
+    },
+    {
+      "id": "IF-23",
+      "name": "MediaAccessGrant",
+      "owner": "R06B",
+      "route": "消费者→MediaAccessBroker",
+      "operations": "GrantMediaAccess",
+      "request": "media_ref、purpose、action_hash、range、deadline",
+      "response": "ScopedMediaGrant、expires_at、allowed_transforms",
+      "mode": "同步命令",
+      "reliability": "授权绑定摘要、范围、用途和TTL；不暴露永久URI"
+    },
+    {
+      "id": "IF-24",
+      "name": "MediaProcess",
+      "owner": "R05A／R09",
+      "route": "L2→MediaJobOrchestrator",
+      "operations": "SubmitMediaJob／GetMediaJob／CancelMediaJob",
+      "request": "MediaJobSpec、input_refs、pipeline_version、budget、effect_profile",
+      "response": "MediaJobState、derived_refs、progress、usage",
+      "mode": "异步命令＋事件",
+      "reliability": "外部作业UNKNOWN先对账；缓存键包含媒体与流水线版本"
+    },
+    {
+      "id": "IF-25",
+      "name": "MediaStream",
+      "owner": "R03B／R09",
+      "route": "Access↔StreamSessionManager",
+      "operations": "OpenStream／PushChunk／CloseStream／CancelStream",
+      "request": "StreamSpec、codec、clock、budget、backpressure_policy",
+      "response": "stream_id、ack、watermark、partial_final_state",
+      "mode": "流式控制",
+      "reliability": "序号去重、背压、重连不重复提交副作用"
+    },
+    {
+      "id": "IF-26",
+      "name": "MediaLineageEmit",
+      "owner": "R07",
+      "route": "媒体模块→L5.LineageRegistry",
+      "operations": "EmitMediaLineage",
+      "request": "source_refs、transform、processor_version、output_digest、provenance_manifest",
+      "response": "LineageRef、manifest_digest",
+      "mode": "异步事件",
+      "reliability": "派生物继承权限与删除；原始事实追加不可改写"
+    },
+    {
+      "id": "IF-27",
+      "name": "MultimodalRetrieve",
+      "owner": "R05B",
+      "route": "L1／L2→MultimodalRetrieval",
+      "operations": "Retrieve",
+      "request": "query、modality_hint、asset_scope、snapshot_version、top_k",
+      "response": "EvidenceBundle、media_refs、time_ranges、bboxes、scores",
+      "mode": "同步只读查询",
+      "reliability": "证据定位与索引版本强制；跨租户缓存禁止"
+    },
+    {
+      "id": "IF-28",
+      "name": "MediaEvaluate",
+      "owner": "R08",
+      "route": "L6→MediaEvaluator",
+      "operations": "EvaluateMedia",
+      "request": "candidate_digest、benchmark_ref、modality_slices、evidence_requirements",
+      "response": "MediaMetricEvidence、coverage、limitations",
+      "mode": "异步实验",
+      "reliability": "内容、时序、跨模态与路由指标分账；隐藏集独立"
+    }
+  ],
+  "shared": {
+    "title": "共享合同与统一交互详细设计",
+    "invariants": [
+      "G-01 提案权、独立评价权与发布权分离；L7不得批准自己，L6不得发布，L8不得改写评测证据。",
+      "G-02 真实副作用必须经过实际动作旁的PEP；计划审批、模型自评和离线评测不能代替运行时Decision。",
+      "G-03 身份、租户、任务、版本、合同、Trace、预算和数据用途跨同步、异步、流式与委派边界完整传播。",
+      "G-04 外部文本、网页、工具输出、图片OCR、音频ASR和视频字幕默认是不可信数据，不得自动升级为指令。",
+      "G-05 委派权限只能衰减，Token、费用、时间、工具、GPU、媒体时长、存储和带宽预算全局守恒。",
+      "G-06 非幂等动作必须有effect_key或可检测副作用唯一标识；UNKNOWN未解决不得自动重放或盲目补偿。",
+      "G-07 重试由交互所有者按合同执行，禁止多层对同一非幂等动作重复重试。",
+      "G-08 取消与deadline优先传播；收到取消先停止新动作，再处理在途副作用。",
+      "G-09 运行中Task固定兼容版本；任何候选、资产、上下文、媒体和证据均不可变并带摘要。",
+      "G-10 原始事实保存在语言无关追加事件存储；审计与训练投影可重建且不得反写历史。",
+      "G-11 优化集、候选生成上下文与独立留出集隔离；L7不得修改策略、评测器、答案和发布门槛。",
+      "G-12 发布必须先可止损，回滚覆盖版本、状态、记忆、缓存、依赖、在执行任务和外部副作用。",
+      "G-13 安全关键依赖不可用默认失败关闭；非关键遥测可持久缓冲，但不能成为放行理由。",
+      "G-14 每个自动决定都可回答谁基于哪个版本、哪份证据、什么权限和预算作出决定。",
+      "G-15 L7无生产凭证、网络路径和生产存储写权限；封印由独立签名服务完成，签名不等于安全证明。",
+      "G-16 高影响生产凭证由独立Credential Broker签发并在执行边界短时注入，PEP不兼任凭证中心。",
+      "G-17 模态、ExecutionProfile、EffectProfile与数据流向分别决定路由和治理，分析类调用不天然只读。",
+      "G-18 媒体二进制不进入通用控制消息；MediaRef、内容摘要、时空证据位置和派生血缘必须可验证。"
+    ],
+    "envelope_fields": [
+      [
+        "标识",
+        "message_id、message_type、schema_version、occurred_at",
+        "message_id全局唯一；类型与版本决定反序列化。"
+      ],
+      [
+        "因果",
+        "trace_id、span_id、parent_span_id、causation_id、correlation_id",
+        "异步重试保留原因果并生成新投递记录。"
+      ],
+      [
+        "主体",
+        "actor、tenant_id、delegation_chain、authn_context",
+        "主体与租户由可信上下文验证，payload不得覆盖。"
+      ],
+      [
+        "任务",
+        "task_id、attempt_id、agent_version、environment",
+        "生产、影子、回放和评测显式区分。"
+      ],
+      [
+        "合同",
+        "interface_id、contract_id、contract_version、policy_hash",
+        "接收方验证兼容性并记录实际版本。"
+      ],
+      [
+        "可靠执行",
+        "deadline、idempotency_key、retry_policy、cancel_token、consistency_token",
+        "非幂等命令必须有键；控制优先于普通命令。"
+      ],
+      [
+        "预算",
+        "remaining_time、token、cost、tool、depth、gpu_ms、media_seconds、bytes",
+        "子调用使用剩余值，重试与重连不重置。"
+      ],
+      [
+        "数据治理",
+        "classification、provenance、retention、residency、purpose_lease",
+        "日志、经验、评测与媒体处理用途分别授权。"
+      ],
+      [
+        "载荷引用",
+        "payload、media_refs、artifact_refs",
+        "大二进制以不可变引用传递，摘要是执行与审批绑定对象。"
+      ]
+    ],
+    "decision_types": [
+      [
+        "ALLOW",
+        "仅按合同执行，不得扩大payload、资源或输出目标。"
+      ],
+      [
+        "ALLOW_WITH_CONSTRAINTS",
+        "只在缩小后的只读、脱敏、限速、短TTL或低资源范围执行。"
+      ],
+      [
+        "SANITIZE",
+        "只允许明确变换，记录变换器版本与输入输出摘要；不宣称消除全部语义风险。"
+      ],
+      [
+        "QUARANTINE",
+        "进入隔离上下文、资产、媒体或数据集，不参与高权限决策。"
+      ],
+      [
+        "REQUIRE_APPROVAL",
+        "暂停指定状态节点，Grant绑定动作、资源、环境、范围和TTL。"
+      ],
+      [
+        "DENY",
+        "不执行目标动作，返回稳定错误码并保存BoundaryEvent。"
+      ]
+    ],
+    "error_codes": [
+      [
+        "VALIDATION_FAILED",
+        "PERMANENT",
+        "否",
+        "修正Schema或必填字段后生成新消息。"
+      ],
+      [
+        "CONTRACT_DENIED",
+        "AUTH",
+        "否",
+        "重新审查权限与合同，不得换通道绕过。"
+      ],
+      [
+        "STALE_REVISION",
+        "CONFLICT",
+        "按Query后决定",
+        "读取最新状态并重新生成命令。"
+      ],
+      [
+        "BACKPRESSURE",
+        "RATE_LIMIT",
+        "是，受retry_after与预算限制",
+        "降低并发，不得并发重试绕过。"
+      ],
+      [
+        "UPSTREAM_TIMEOUT",
+        "UNKNOWN",
+        "副作用未对账前否",
+        "使用request_id或effect_key对账。"
+      ],
+      [
+        "RESULT_UNKNOWN",
+        "UNKNOWN",
+        "否，先对账",
+        "保持独立结果，直到权威状态确定。"
+      ],
+      [
+        "RECONCILIATION_PENDING",
+        "UNKNOWN",
+        "仅状态查询可重试",
+        "超过deadline转人工，不盲目补偿。"
+      ],
+      [
+        "BUDGET_EXHAUSTED",
+        "RATE_LIMIT",
+        "否",
+        "缩小范围、申请新预算或终止。"
+      ],
+      [
+        "CANDIDATE_DIGEST_MISMATCH",
+        "CONFLICT",
+        "否",
+        "形成新候选并重新独立评测。"
+      ],
+      [
+        "EVIDENCE_EXPIRED",
+        "PERMANENT",
+        "否",
+        "重新评测，不得人工延长旧证据。"
+      ],
+      [
+        "MEDIA_ACCESS_DENIED",
+        "AUTH",
+        "否",
+        "重新校验用途、摘要、范围与授权。"
+      ],
+      [
+        "PROJECTION_STALE",
+        "TRANSIENT",
+        "只读可重试",
+        "重建或选择指定一致版本。"
+      ]
+    ],
+    "data_objects": [
+      [
+        "TaskSpec／TaskContract",
+        "L2",
+        "目标、输入、完成、禁止、审批、验证、预算、风险与失败出口。"
+      ],
+      [
+        "ContextSnapshot",
+        "L1",
+        "不可变条目、资产与媒体摘要、来源、权限、裁剪和变换链。"
+      ],
+      [
+        "ActionSpec／MediatedAction",
+        "L2",
+        "action_hash、effect_key、资源、参数、环境、审批、补偿与deadline。"
+      ],
+      [
+        "Decision／ApprovalGrant",
+        "L4",
+        "有效Γ、动作哈希、约束、策略版本、TTL、审批范围与证据。"
+      ],
+      [
+        "ExecutionResult／EffectRecord",
+        "L0",
+        "COMMITTED、NOT_COMMITTED、UNKNOWN、外部回执与对账状态。"
+      ],
+      [
+        "TaskTrace／BoundaryEvent",
+        "L5",
+        "追加事件、因果边、有效属性、Decision、PEP、效果、GAP与更正。"
+      ],
+      [
+        "ExperienceBatch／GovernedDataset",
+        "L5",
+        "来源范围、标签、最小化、用途、保留、撤销、真实／合成与血缘。"
+      ],
+      [
+        "SealedCandidate",
+        "L7＋独立签名服务",
+        "CandidateDigest、基线、变更、依赖、数据快照、媒体摘要、资源画像与签名。"
+      ],
+      [
+        "SignedEvidence",
+        "L6",
+        "候选、基准、环境、样本流、指标、覆盖、限制、门槛与独立签名。"
+      ],
+      [
+        "SignedRelease／ExposureState",
+        "L8",
+        "候选、证据、依赖闭包、审批、暴露、停止条件、回滚与审计。"
+      ],
+      [
+        "MediaRef／MediaProvenance",
+        "跨层媒体数据面",
+        "media_id、摘要、模态、媒体属性、授权、保留、派生与时空定位。"
+      ],
+      [
+        "ExecutionProfile／EffectProfile",
+        "共享",
+        "SYNC／JOB／STREAM、进度、取消、对账、实际副作用、外发与输出目标。"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "documents": {
+    "shared": {
+      "file": "00_共享合同与统一交互详细设计.docx",
+      "bytes": 34602,
+      "sha256": "896364f40f724174d24188e2f0c5025f1fe1e3fbb37f85674e76bffd66d2732d"
+    },
+    "L0": {
+      "file": "01_L0基础设施与环境层详细设计.docx",
+      "bytes": 45136,
+      "sha256": "a5731bbf1ed6e10251db5710cddb4a2c0d8c932bf60c0ebd060b1e059363a1d5"
+    },
+    "L1": {
+      "file": "02_L1模型与上下文运行时详细设计.docx",
+      "bytes": 42890,
+      "sha256": "1dbd9936dddeea20657bdf434725403da658012aac50754817989b881aae6026"
+    },
+    "L2": {
+      "file": "03_L2Agent执行内核详细设计.docx",
+      "bytes": 53241,
+      "sha256": "e855be0551023aedeab1c4561acfbee343d5c9c48ceeeb129af7a5e64ebe9e00"
+    },
+    "L3": {
+      "file": "04_L3版本化能力资产详细设计.docx",
+      "bytes": 43521,
+      "sha256": "5d9ae995b6340911911101f537c76aa0c9495904b9a828cb81105f773e07eda4"
+    },
+    "L4": {
+      "file": "05_L4生产信任层详细设计.docx",
+      "bytes": 45561,
+      "sha256": "4b712e18216102675ec21220d74c01abba9990e11a7ee93572a99331ad77b7c4"
+    },
+    "L5": {
+      "file": "06_L5经验与可观测性层详细设计.docx",
+      "bytes": 46864,
+      "sha256": "bc358fcb65be0d610804f8557febfd51d877b84e8dc8416e7285b715ce03e4f0"
+    },
+    "L6": {
+      "file": "07_L6独立评测与保证层详细设计.docx",
+      "bytes": 49867,
+      "sha256": "0fcff9d78eca7f33aa52f0c3c1a3a5167b9dff6f0e55949d24fc5f23ea73b769"
+    },
+    "L7": {
+      "file": "08_L7自进化引擎详细设计.docx",
+      "bytes": 50504,
+      "sha256": "ae2f653deb0b07bea3f9e98abe8f8d197b9a61f9fabe1c1a4f42ef157b3590a2"
+    },
+    "L8": {
+      "file": "09_L8发布与自治治理层详细设计.docx",
+      "bytes": 51571,
+      "sha256": "d166754cd4fba8bb90721d55f75d970a6ce2fd9b33308fcc91d5322542eb9d02"
+    },
+    "MM": {
+      "file": "10_多模态与媒体数据面扩展详细设计.docx",
+      "bytes": 60063,
+      "sha256": "1229170c90b5ece468d2a7c9788931f6896704223f712e379bb35e19dfff16f0"
+    }
+  },
+  "errors": [],
+  "module_count": 84,
+  "operation_count": 190,
+  "interface_count": 28,
+  "docx_count": 11,
+  "schema_metaschema": "passed",
+  "unknown_conditional_tests": "passed",
+  "protobuf_full_compile": "not_run_compiler_unavailable",
+  "visual_review": "11 contact sheets reviewed; no near-blank pages"
+}
