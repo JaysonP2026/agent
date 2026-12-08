@@ -1,0 +1,55 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, Microsoft YaHei, sans-serif","fontSize":"20px","lineColor":"#65767C","edgeLabelBackground":"#FFFFFF","primaryTextColor":"#24353A"}}}%%
+flowchart TB
+  subgraph PROD["A｜生产运行闭环"]
+    direction TB
+    U["用户／业务系统"]
+    AC["Access 接入｜R03"]
+    L2["L2 执行内核｜R03<br/>TaskManager · Planner · Recovery"]
+    L1["L1 模型与上下文｜R04<br/>Gateway · Router · Snapshot"]
+    L3["L3 能力资产｜R05<br/>Registry · MCP · Memory"]
+    L0["L0 基础设施与执行｜R09<br/>Sandbox · SideEffect · StateStore"]
+    T["外部工具／知识环境"]
+    P["对等 Agent"]
+    H["人工审批／接管"]
+    U -->|"IF-01 Submit"| AC -->|"IF-02 Control"| L2
+    L2 -->|"IF-03 Inference＋IF-04 Context"| L1
+    L2 -->|"IF-05 Capability＋IF-10 Memory"| L3
+    L3 <-->|"IF-06 ToolProtocol｜B2"| T
+    L2 -->|"IF-07 ActionExecute｜B3"| L0
+    L2 <-->|"IF-11 Delegation｜B4"| P
+    L2 -->|"IF-12 HumanHandoff"| H
+  end
+
+  L4["L4 生产信任层｜R06<br/>ContractRegistry · PDP · PEP"]
+  L5["L5 经验与可观测性｜R07<br/>Trace · BoundaryEvent · Dataset"]
+  AUD["审计／治理方"]
+
+  subgraph EVO["B｜受控进化闭环"]
+    direction LR
+    L7["L7 自进化引擎｜R10<br/>CandidateFactory · Optimizer"]
+    L6["L6 独立评测与保证｜R08<br/>Evaluator · EvidenceSigner"]
+    L8["L8 发布与自治治理｜R09<br/>ReleaseGate · Exposure · Rollback"]
+    L7 -->|"IF-15 CandidateSubmit｜E2"| L6
+    L6 -->|"IF-16 EvalEvidence"| L8
+  end
+
+  L2 <-. "IF-08 Policy（各 PEP）" .-> L4
+  L2 -->|"IF-09 Telemetry（各层）"| L5
+  L5 -->|"IF-13 ExperienceExport｜E1"| L7
+  L5 -->|"IF-14 EvalDataRelease"| L6
+  L7 -->|"IF-17 ReleaseRequest"| L8
+  L8 -->|"IF-18 Deploy＋IF-20 Rollback｜E3"| L2
+  L8 -->|"IF-19 ExposureControl"| L0
+  AUD -->|"IF-21 AuditQuery（只读）"| L5
+  AUD -->|"IF-21 AuditQuery（只读）"| L8
+
+  classDef prod fill:#EAF1F1,stroke:#355C60,color:#24353A,stroke-width:1.2px;
+  classDef trust fill:#FBF3E8,stroke:#9A6B35,color:#24353A,stroke-width:1.2px;
+  classDef data fill:#EBF3EF,stroke:#4E7167,color:#24353A,stroke-width:1.2px;
+  classDef ext fill:#FFFFFF,stroke:#789097,color:#24353A;
+  class AC,L2,L1,L3,L0 prod;
+  class L4,L8 trust;
+  class L5,L7,L6 data;
+  class U,T,P,H,AUD ext;
+  style PROD fill:#F7FAFA,stroke:#AFC2C2,color:#24353A
+  style EVO fill:#F7FAF8,stroke:#AFC2B9,color:#24353A
